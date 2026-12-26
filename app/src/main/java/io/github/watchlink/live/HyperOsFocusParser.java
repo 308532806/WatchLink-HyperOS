@@ -27,10 +27,17 @@ public final class HyperOsFocusParser {
     /** Xiaomi's own hard cap on the payload, measured on {@link #EXTRA_FOCUS_PARAM}. */
     public static final int MAX_PAYLOAD_BYTES = 3072;
 
-    /** Scene hints taken from the documented {@code business} field, mapped to watch card types. */
+    /**
+     * Scene hints taken from the documented {@code business} field, mapped to watch card types.
+     *
+     * <p>Food delivery is {@link LiveWindowPayload#EVENT_DELIVERY}, not the pickup-code template:
+     * the PICK_UP path compacts title/body to a single 10-cell line to protect a pickup code, which
+     * turned a Taobao delivery card's "预计 12:30 送达 骑手已取餐" into "预计 12:30…". Express and
+     * parcel stay PICK_UP because those cards are pickup-code cards.</p>
+     */
     private static final String[][] BUSINESS_HINTS = {
-            {"takeout", LiveWindowPayload.EVENT_PICK_UP},
-            {"delivery", LiveWindowPayload.EVENT_PICK_UP},
+            {"takeout", LiveWindowPayload.EVENT_DELIVERY},
+            {"delivery", LiveWindowPayload.EVENT_DELIVERY},
             {"express", LiveWindowPayload.EVENT_PICK_UP},
             {"parcel", LiveWindowPayload.EVENT_PICK_UP},
             {"taxi", LiveWindowPayload.EVENT_QUEUE},
@@ -145,7 +152,13 @@ public final class HyperOsFocusParser {
     private static String string(Map<String, Object> owner, String key) {
         if (owner == null) return null;
         Object value = owner.get(key);
-        if (value instanceof String text && !text.isBlank()) return text.trim();
+        if (value instanceof String text && !text.isBlank()) {
+            // Flatten inline HTML here, not only in LiveWindowPayload's sanitizer: a title made of
+            // nothing but a styled empty tag must read as absent so firstNonEmpty can fall through
+            // to the next candidate instead of swallowing the real text.
+            String plain = LiveTextHtml.toPlain(text).trim();
+            return plain.isEmpty() ? null : plain;
+        }
         return null;
     }
 

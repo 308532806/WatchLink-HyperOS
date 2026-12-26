@@ -356,6 +356,11 @@ public record LiveWindowPayload(
 
     static String sanitizeText(String raw, int maxLen) {
         if (raw == null || raw.isEmpty()) return "";
+        // Some apps (Taobao's live delivery card is the observed one) put Html.toHtml() output into
+        // the notification text. Left as-is the tags are shown on the watch and also eat into the
+        // character budget below, cutting the real message off at the tail.
+        raw = LiveTextHtml.toPlain(raw);
+        if (raw.isEmpty()) return "";
         StringBuilder sb = new StringBuilder(Math.min(raw.length(), maxLen));
         boolean prevSpace = false;
         for (int i = 0; i < raw.length(); i++) {

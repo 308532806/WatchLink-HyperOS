@@ -250,6 +250,34 @@ scale = min(maxWidth / inkWidth, maxHeight / inkHeight)
 **最终方案**：数字满尺寸 + **右下角小手表符号**（半径 0.115×图标）。
 这是唯一能同时保住「数字够大」和「看得出是手表」的组合。
 
+### 3.14 实况文本带 `<font>` 标签，且尾部被截断（淘宝外卖实测）
+
+**症状**（用户反馈）：淘宝闪送/闪购点外卖后，手表实况窗里出现 `<font` 等字符，后面的信息没有显示全。
+
+**根因（两层，缺一不可）**：
+
+1. **没有剥 HTML**：淘宝把 `Html.toHtml()` 的输出塞进 `miui.focus.param`，形如
+   `<font color="#FF5500">已送达</font>`。`LiveWindowPayload.sanitizeText` 只合并空白并**按字符数**
+   截断（title 48 / text 120），标签既原样显示，又占掉了字符预算，正文尾部被挤掉。
+2. **外卖被归类成取餐码模板**：`HyperOsFocusParser.BUSINESS_HINTS` 把 `takeout`/`delivery` 映射成
+   `EVENT_PICK_UP`，而 PICK_UP 会跑 `compactPickupLine`——把标题和正文都压到 **10 个表宽单元格**
+   以保护取餐码。即使剥掉标签，「预计 12:30 送达 骑手已取餐」也会变成「预计 12:30…」。
+
+**修复**：
+
+- 新增纯 Java 的 `LiveTextHtml.toPlain()`（对标 `Html.fromHtml(FROM_HTML_MODE_COMPACT)`）：
+  只对含已知格式标签（font/span/b/i/u/br/p/div…）的字符串生效；`<br>`/块级标签换空格，
+  其余标签剥除，再解实体（`&amp;` `&#39;` `&#x1F600;` 等），折叠空白。
+  纯 Java 是因为 live 层跑 JVM 单测，不能用 `android.text.Html`。
+- 两个调用点：`LiveWindowPayload.sanitizeText`（统一入口，ColorOS 来源也受益）；
+  `HyperOsFocusParser.string()`（空标签标题要当「缺失」处理，好让 `firstNonEmpty` 落到下一个候选）。
+- `takeout`/`delivery` → `EVENT_DELIVERY`（与 ColorOS 解析器一致）；`express`/`parcel` 仍是 `PICK_UP`。
+
+**参考**：同类项目 WristKit（`Mengchuxia/WristKit`）`XiaomiLiveRelay.clean()` 用
+`INLINE_FORMAT` 正则 + `Html.fromHtml` 做同一件事，并把外卖归为 `DELIVERY`。它还多读
+`extraTitle`/`subContent`/`subTitle`/`highlightInfo`/`param_island` 等字段，并对淘宝外卖强制
+`progress=-1`（其 progress 数字会驱动样式布局）——这两点我们暂未采用，遇到再说。
+
 ---
 
 ## 4. 关键设计决策
@@ -386,7 +414,7 @@ $env:ANDROID_HOME="$env:LOCALAPPDATA\Android\Sdk"
 $env:ANDROID_SDK_ROOT=$env:ANDROID_HOME
 $env:JAVA_TOOL_OPTIONS="-Duser.language=en -Duser.country=US"   # 让 javac 输出英文错误
 
-.\gradlew.bat test                      # 605 个单测
+.\gradlew.bat test                      # 616 个单测
 .\gradlew.bat assembleDebug
 .\gradlew.bat assembleRelease           # 需 keystore.properties 或环境变量
 

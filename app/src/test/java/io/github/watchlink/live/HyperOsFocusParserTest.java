@@ -22,9 +22,63 @@ public class HyperOsFocusParserTest {
         assertEquals("待取餐", card.title());
         assertEquals("3号柜台", card.text());
         assertEquals(base(), card.packageName());
-        assertEquals(LiveWindowPayload.EVENT_PICK_UP, card.eventType());
+        // Food delivery uses the delivery template; PICK_UP compacts the text to one 10-cell line
+        // for a pickup code, which truncated Taobao's delivery messages.
+        assertEquals(LiveWindowPayload.EVENT_DELIVERY, card.eventType());
         assertEquals(LiveWindowPayload.OP_CREATE, card.operation());
         assertEquals(LiveWindowPayload.SOURCE_DAEMON, card.source());
+    }
+
+    @Test public void taobaoDeliveryCardArrivesAsPlainText() {
+        // Observed shape: Taobao's live delivery card puts Html.toHtml() output into the focus text.
+        LiveWindowPayload card = HyperOsFocusParser.parse("focus:taobao", "com.taobao.taobao", "淘宝",
+                payload("{\"business\":\"takeout\",\"baseInfo\":{\"title\":\"<font color=\\\"#FF5500\\\">已送达</font>\","
+                        + "\"content\":\"<font color=\\\"#FF5500\\\">骑手已送达，请及时取餐</font>\"}}"), 2);
+        assertNotNull(card);
+        assertEquals("已送达", card.title());
+        assertEquals("骑手已送达，请及时取餐", card.text());
+        assertFalse(card.title().contains("<"));
+        assertFalse(card.text().contains("<"));
+        assertEquals(LiveWindowPayload.EVENT_DELIVERY, card.eventType());
+    }
+
+    @Test public void markupDoesNotConsumeTheCharacterBudgetAndCutOffTheTail() {
+        // Each segment carries ~23 characters of <font> markup. Before flattening, 120 characters
+        // ran out after four segments and the closing line never reached the watch.
+        StringBuilder html = new StringBuilder();
+        StringBuilder plain = new StringBuilder();
+        for (int i = 1; i <= 6; i++) {
+            html.append("<font color=\\\"#FF5500\\\">第").append(i).append("段进度</font>");
+            plain.append("第").append(i).append("段进度");
+        }
+        plain.append("订单已送达");
+        html.append("<font color=\\\"#FF5500\\\">订单已送达</font>");
+        LiveWindowPayload card = HyperOsFocusParser.parse("focus:long", "com.taobao.taobao", "淘宝",
+                payload("{\"business\":\"takeout\",\"baseInfo\":{\"title\":\"淘宝外卖\",\"content\":\""
+                        + html + "\"}}"), 2);
+        assertNotNull(card);
+        assertEquals(plain.toString(), card.text());
+        assertTrue("the tail of the message must survive", card.text().endsWith("订单已送达"));
+    }
+
+    @Test public void styledEmptyTitleFallsThroughToTheNextFieldInsteadOfBecomingTheCardTitle() {
+        LiveWindowPayload card = HyperOsFocusParser.parse("focus:empty", "com.taobao.taobao", "淘宝",
+                payload("{\"business\":\"takeout\",\"baseInfo\":{\"title\":\"<font color=\\\"#f00\\\"> </font>\","
+                        + "\"content\":\"<b>骑手已取餐</b>\"}}"), 2);
+        assertNotNull(card);
+        assertEquals("骑手已取餐", card.text());
+        assertNotEquals("<font color=\"#f00\"> </font>", card.title());
+    }
+
+    @Test public void parcelPickupCardsKeepThePickupTemplate() {
+        LiveWindowPayload express = HyperOsFocusParser.parse("focus:express", "com.example.parcel", "快递",
+                payload("{\"business\":\"express\",\"baseInfo\":{\"title\":\"待取件\",\"content\":\"取件码 8-2-1234\"}}"), 2);
+        assertNotNull(express);
+        assertEquals(LiveWindowPayload.EVENT_PICK_UP, express.eventType());
+        LiveWindowPayload parcel = HyperOsFocusParser.parse("focus:parcel", "com.example.parcel", "快递",
+                payload("{\"business\":\"parcel\",\"baseInfo\":{\"title\":\"已到驿站\",\"content\":\"凭码领取\"}}"), 2);
+        assertNotNull(parcel);
+        assertEquals(LiveWindowPayload.EVENT_PICK_UP, parcel.eventType());
     }
 
     @Test public void legacyTopLevelTitleAndContentStillParse() {

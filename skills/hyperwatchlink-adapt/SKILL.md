@@ -125,6 +125,16 @@ adb pull <path> .apk-analysis/deskclock.apk
 - `alarm_clock_msg_from_device`（`HealthAlarmBridge`）：只处理 `action=1/2`（延后 / 关闭），
   **没有**「手表新建闹钟 / 手表闹钟响铃」事件 → 手表闹钟同步手机不可行（用户已确认不需要）。
 - 电量：`DeviceBatteryInfo` 路径，事件 `HEALTH_WATCH_BATTERY_QUERY_SENT` / `HEALTH_WATCH_BATTERY_UPDATED`。
+- **实况文本先剥 HTML，再按字符预算截断**：有的应用（淘宝外卖实测）把 `Html.toHtml()` 输出塞进
+  `miui.focus.param`，形如 `<font color="#FF5500">…</font>`。`sanitizeText` 只合并空白+截断，
+  标签会原样上手表并吃掉 title 48 / text 120 的预算 → 尾部丢失。
+  纯 Java 的 `LiveTextHtml.toPlain()`（live 层跑 JVM 单测，不能用 `android.text.Html`）在
+  `LiveWindowPayload.sanitizeText` 与 `HyperOsFocusParser.string()` 两处调用。
+- **外卖/配送要用 `EVENT_DELIVERY`，不能映射成 `EVENT_PICK_UP`**：PICK_UP 会 `compactPickupLine`
+  把标题/正文压到 10 个表宽单元格以保护取餐码，「预计 12:30 送达 骑手已取餐」会被截成
+  「预计 12:30…」。`express`/`parcel`（取件码）才留 PICK_UP。
+  参考同类项目 WristKit（`Mengchuxia/WristKit`）的 `XiaomiLiveRelay.clean()` 同样是
+  `INLINE_FORMAT` 正则 + HTML 还原，并把外卖归 DELIVERY。
 
 ## 7. 手机端展示：桌面小组件 + 控制中心磁贴
 
