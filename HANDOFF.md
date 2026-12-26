@@ -24,6 +24,10 @@
 真机验证环境：Redmi K90 Pro Max（HyperOS 4 / Android 17）、HUAWEI WATCH 5、
 华为运动健康 17.0.10.330、小米时钟 18.28.0（versionCode 1306002800）。
 
+适配方法论已沉淀为 skill：`skills/hyperwatchlink-adapt/SKILL.md`
+（复制到 `~/.dsh/skills/hyperwatchlink-adapt/SKILL.md` 即可被 DSH 自动加载）。
+本文件是原始记录，skill 是可复用的提炼版，两者互补。
+
 ---
 
 ## 2. 已完成的功能
