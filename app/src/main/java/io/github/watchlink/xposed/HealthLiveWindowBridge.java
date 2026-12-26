@@ -116,6 +116,8 @@ final class HealthLiveWindowBridge {
     private ScheduledFuture<?> testUpdateFuture;
     private ScheduledFuture<?> testCloseFuture;
     private LiveWindowPayload activeTestPayload;
+    /** "GENERIC" or "TAKEOUT"; tags the close log so on-device runs are attributable. */
+    private String activeTestScenario = "GENERIC";
 
     private volatile boolean installed;
     private volatile String lastResult = "NONE";
@@ -575,42 +577,75 @@ final class HealthLiveWindowBridge {
                 LiveWindowPayload.EVENT_DELIVERY,
                 35,
                 LiveWindowPayload.OP_CREATE);
+        LiveWindowPayload update = new LiveWindowPayload(
+                LiveWindowPayload.SOURCE_TEST,
+                TEST_STABLE_KEY,
+                BuildConfig.APPLICATION_ID,
+                "WatchLink 实况测试",
+                "模拟骑手即将到达，预计2分钟（测试）",
+                "模拟配送",
+                "预计2分钟",
+                LiveWindowPayload.EVENT_DELIVERY,
+                80,
+                LiveWindowPayload.OP_UPDATE);
+        runLiveTestScenario("GENERIC", open, update);
+    }
 
+    /**
+     * Replays a Taobao-style food-delivery focus notification: raw {@code miui.focus.param} full of
+     * inline {@code <font>} markup goes through the real parser and sanitizer, then the usual
+     * open → update → close cycle. A clean hand-written payload would not exercise the regression.
+     */
+    void startTakeoutLiveTest() {
+        cancelTestFutures();
+        String support = readWatchSupport();
+        if ("WATCH_DISCONNECTED".equals(support) || "UNSUPPORTED".equals(support)) {
+            testState = "WATCH_UNAVAILABLE";
+            lastResult = "WATCH_DISCONNECTED".equals(support) ? "WATCH_DISCONNECTED" : "UNSUPPORTED_WATCH";
+            lastSource = LiveWindowPayload.SOURCE_TEST;
+            ProbeLog.info("HEALTH_LIVE_TEST source=TEST scenario=TAKEOUT result=WATCH_UNAVAILABLE");
+            return;
+        }
+
+        LiveWindowPayload open = io.github.watchlink.live.LiveTestScenarios.takeoutOpen(TEST_STABLE_KEY);
+        LiveWindowPayload update = io.github.watchlink.live.LiveTestScenarios.takeoutUpdate(TEST_STABLE_KEY);
+        if (open == null || update == null) {
+            testState = "FAILED";
+            lastResult = "FAILED";
+            lastSource = LiveWindowPayload.SOURCE_TEST;
+            ProbeLog.info("HEALTH_LIVE_TEST source=TEST scenario=TAKEOUT result=PARSE_FAILED");
+            return;
+        }
+        runLiveTestScenario("TAKEOUT", open, update);
+    }
+
+    /** Shared open → update → close schedule; the two scenarios differ only in their payloads. */
+    private void runLiveTestScenario(String scenario, LiveWindowPayload open, LiveWindowPayload update) {
+        activeTestScenario = scenario;
         String mode = dispatchJson(open.toSmartEdgeJson());
         lastDispatchMode = mode;
         lastSource = LiveWindowPayload.SOURCE_TEST;
         if (!isDispatchSuccess(mode)) {
             testState = "FAILED";
             lastResult = "BG_RESTRICTED".equals(mode) ? "BG_RESTRICTED" : "FAILED";
-            ProbeLog.info("HEALTH_LIVE_TEST source=TEST result=FAILED");
+            ProbeLog.info("HEALTH_LIVE_TEST source=TEST scenario=" + scenario + " result=FAILED");
             return;
         }
 
         activeTestPayload = open;
         testState = "OPENED";
         lastResult = "OPENED";
-        ProbeLog.info("HEALTH_LIVE_TEST source=TEST live_op=CREATE mode=" + mode);
+        ProbeLog.info("HEALTH_LIVE_TEST source=TEST scenario=" + scenario + " live_op=CREATE mode=" + mode);
 
         testUpdateFuture = worker.schedule(() -> {
             if (!installed || activeTestPayload == null) return;
-            LiveWindowPayload update = new LiveWindowPayload(
-                    LiveWindowPayload.SOURCE_TEST,
-                    TEST_STABLE_KEY,
-                    BuildConfig.APPLICATION_ID,
-                    "WatchLink 实况测试",
-                    "模拟骑手即将到达，预计2分钟（测试）",
-                    "模拟配送",
-                    "预计2分钟",
-                    LiveWindowPayload.EVENT_DELIVERY,
-                    80,
-                    LiveWindowPayload.OP_UPDATE);
             String updMode = dispatchJson(update.toSmartEdgeJson());
             lastDispatchMode = updMode;
             if (isDispatchSuccess(updMode)) {
                 activeTestPayload = update;
                 testState = "UPDATED";
                 lastResult = "UPDATED";
-                ProbeLog.info("HEALTH_LIVE_TEST source=TEST live_op=UPDATE mode=" + updMode);
+                ProbeLog.info("HEALTH_LIVE_TEST source=TEST scenario=" + scenario + " live_op=UPDATE mode=" + updMode);
             }
         }, TEST_UPDATE_DELAY_MS, TimeUnit.MILLISECONDS);
 
@@ -639,7 +674,7 @@ final class HealthLiveWindowBridge {
         testState = "CLOSED";
         lastResult = "CLOSED";
         lastSource = LiveWindowPayload.SOURCE_TEST;
-        ProbeLog.info("HEALTH_LIVE_TEST source=TEST live_op=CLOSE result=CLOSED");
+        ProbeLog.info("HEALTH_LIVE_TEST source=TEST scenario=" + activeTestScenario + " live_op=CLOSE result=CLOSED");
     }
 
     private void cancelTestFutures() {

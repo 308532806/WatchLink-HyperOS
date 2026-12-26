@@ -55,6 +55,7 @@ public final class HealthHostControl {
             ENABLE_MYDEVICES_CARD = "ENABLE_MYDEVICES_CARD", DISABLE_MYDEVICES_CARD = "DISABLE_MYDEVICES_CARD",
             SET_MYDEVICES_TAP_HEALTH = "SET_MYDEVICES_TAP_HEALTH", SET_MYDEVICES_TAP_WATCHLINK = "SET_MYDEVICES_TAP_WATCHLINK",
             TEST_LIVE_WINDOW = "TEST_LIVE_WINDOW", CANCEL_LIVE_WINDOW = "CANCEL_LIVE_WINDOW",
+            TEST_LIVE_TAKEOUT = "TEST_LIVE_TAKEOUT",
             ENABLE_RAW_DEBUG = "ENABLE_RAW_DEBUG", DISABLE_RAW_DEBUG = "DISABLE_RAW_DEBUG",
             REFRESH_WATCH_STATUS = "REFRESH_WATCH_STATUS",
             TEST = "TEST", CANCEL_TEST = "CANCEL_TEST";
@@ -735,6 +736,7 @@ public final class HealthHostControl {
                 || ENABLE_MYDEVICES_CARD.equals(value) || DISABLE_MYDEVICES_CARD.equals(value)
                 || SET_MYDEVICES_TAP_HEALTH.equals(value) || SET_MYDEVICES_TAP_WATCHLINK.equals(value)
                 || TEST_LIVE_WINDOW.equals(value) || CANCEL_LIVE_WINDOW.equals(value)
+                || TEST_LIVE_TAKEOUT.equals(value)
                 || ENABLE_RAW_DEBUG.equals(value) || DISABLE_RAW_DEBUG.equals(value)
                 || TEST.equals(value) || CANCEL_TEST.equals(value);
     }

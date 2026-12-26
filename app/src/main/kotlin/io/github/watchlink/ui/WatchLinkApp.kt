@@ -537,6 +537,7 @@ internal fun WatchLinkScreen(
     onCancelTest: () -> Unit,
     onStartLiveTest: () -> Unit,
     onCancelLiveTest: () -> Unit,
+    onStartTakeoutTest: () -> Unit,
     onShare: () -> Unit,
     onPredictiveBackEnable: (Boolean) -> Unit,
     onInterfaceStyleChange: (InterfaceStyle) -> Unit,
@@ -650,6 +651,7 @@ internal fun WatchLinkScreen(
                                 runtimeOverview(state, onHotReload, onRefresh)
                                 diagnosticsPage(
                                     state, onStartTest, onCancelTest, onStartLiveTest, onCancelLiveTest,
+                                    onStartTakeoutTest,
                                     onRequestHostScope, onRequestAllScopes,
                                     { onOpenPage(WatchLinkPage.COMPATIBILITY) }, onShare,
                                 )
@@ -1910,6 +1912,7 @@ private fun LazyListScope.diagnosticsPage(
     onCancelTest: () -> Unit,
     onStartLiveTest: () -> Unit,
     onCancelLiveTest: () -> Unit,
+    onStartTakeoutTest: () -> Unit,
     onRequestHostScope: (TargetProfile) -> Unit,
     onRequestAllScopes: () -> Unit,
     onOpenCompatibility: () -> Unit,
@@ -1955,6 +1958,22 @@ private fun LazyListScope.diagnosticsPage(
                         TextButton("结束", onCancelLiveTest, enabled = !state.liveTesting)
                     } else {
                         TextButton("发送", onStartLiveTest, enabled = !state.liveTesting && health?.reachable() == true)
+                    }
+                }
+            )
+            HorizontalDivider()
+            BasicComponent(
+                title = "外卖实况测试（模拟淘宝）",
+                summary = if (health?.reachable() != true) {
+                    "运动健康未应答，请先打开运动健康并连接手表。"
+                } else {
+                    takeoutTestStateSummary(liveTestState, health.liveDispatchMode())
+                },
+                endActions = {
+                    if (liveTestRunning) {
+                        TextButton("结束", onCancelLiveTest, enabled = !state.liveTesting)
+                    } else {
+                        TextButton("发送", onStartTakeoutTest, enabled = !state.liveTesting && health?.reachable() == true)
                     }
                 }
             )
@@ -2560,6 +2579,16 @@ private fun liveTestStateSummary(state: String, mode: String): String = when (st
     "OPENED" -> "已弹出 35% 模拟实况窗（${dispatchModeText(mode)}），6 秒后更新…"
     "UPDATED" -> "已静默更新至 80%，即将自动关闭…"
     "CLOSED" -> "实况窗测试已完成并关闭（${dispatchModeText(mode)}）。"
+    "WATCH_UNAVAILABLE" -> "未检测到支持实况窗的已连接手表。"
+    else -> "测试未成功，请确认手表连接或热重载后重试。"
+}
+
+/** Summary for the Taobao-style food-delivery replay; shares the live-test state with the generic one. */
+private fun takeoutTestStateSummary(state: String, mode: String): String = when (state) {
+    "IDLE" -> "模拟淘宝外卖焦点通知（正文含 <font> 标签）走完整解析链路：应显示纯文本并完整到尾，6 秒后更新、14 秒关闭。"
+    "OPENED" -> "已发送第一段外卖实况（${dispatchModeText(mode)}），6 秒后更新为送达状态…"
+    "UPDATED" -> "已更新为送达状态，即将自动关闭…"
+    "CLOSED" -> "外卖实况测试已完成并关闭（${dispatchModeText(mode)}）。"
     "WATCH_UNAVAILABLE" -> "未检测到支持实况窗的已连接手表。"
     else -> "测试未成功，请确认手表连接或热重载后重试。"
 }

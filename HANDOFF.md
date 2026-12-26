@@ -278,6 +278,12 @@ scale = min(maxWidth / inkWidth, maxHeight / inkHeight)
 `extraTitle`/`subContent`/`subTitle`/`highlightInfo`/`param_island` 等字段，并对淘宝外卖强制
 `progress=-1`（其 progress 数字会驱动样式布局）——这两点我们暂未采用，遇到再说。
 
+**回归验证入口**：应用「状态与诊断 → 功能测试 → 外卖实况测试（模拟淘宝）」。
+载荷在 `LiveTestScenarios`（纯 Java，可直接单测）：两段带 `<font>` 标签的原始 `miui.focus.param`
+经 `HyperOsFocusParser` 真实路径解析后下发，create → 6s update → 14s close。
+日志带 `scenario=TAKEOUT` 区分；真机实测 23:15 一轮 CREATE/UPDATE/CLOSE 全部 `START_SERVICE`。
+样例正文控制在 24 字内（胶囊字段上限），避免次显示面截尾。
+
 ---
 
 ## 4. 关键设计决策
@@ -414,7 +420,7 @@ $env:ANDROID_HOME="$env:LOCALAPPDATA\Android\Sdk"
 $env:ANDROID_SDK_ROOT=$env:ANDROID_HOME
 $env:JAVA_TOOL_OPTIONS="-Duser.language=en -Duser.country=US"   # 让 javac 输出英文错误
 
-.\gradlew.bat test                      # 616 个单测
+.\gradlew.bat test                      # 621 个单测
 .\gradlew.bat assembleDebug
 .\gradlew.bat assembleRelease           # 需 keystore.properties 或环境变量
 

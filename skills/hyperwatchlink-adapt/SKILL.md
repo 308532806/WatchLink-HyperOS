@@ -135,6 +135,8 @@ adb pull <path> .apk-analysis/deskclock.apk
   「预计 12:30…」。`express`/`parcel`（取件码）才留 PICK_UP。
   参考同类项目 WristKit（`Mengchuxia/WristKit`）的 `XiaomiLiveRelay.clean()` 同样是
   `INLINE_FORMAT` 正则 + HTML 还原，并把外卖归 DELIVERY。
+  回归入口：应用「状态与诊断 → 功能测试 → 外卖实况测试（模拟淘宝）」，载荷 `LiveTestScenarios`
+  走真实解析链路下发（create→6s update→14s close），日志 `HEALTH_LIVE_TEST ... scenario=TAKEOUT`。
 
 ## 7. 手机端展示：桌面小组件 + 控制中心磁贴
 

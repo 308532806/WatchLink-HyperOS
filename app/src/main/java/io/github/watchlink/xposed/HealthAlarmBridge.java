@@ -908,6 +908,9 @@ final class HealthAlarmBridge extends BroadcastReceiver {
             case HealthHostControl.TEST_LIVE_WINDOW -> {
                 if (liveBridge != null) liveBridge.startLiveTest();
             }
+            case HealthHostControl.TEST_LIVE_TAKEOUT -> {
+                if (liveBridge != null) liveBridge.startTakeoutLiveTest();
+            }
             case HealthHostControl.CANCEL_LIVE_WINDOW -> {
                 if (liveBridge != null) liveBridge.cancelLiveTest();
             }
