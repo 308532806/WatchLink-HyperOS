@@ -1,5 +1,6 @@
 package io.github.watchlink.live;
 
+import java.util.Map;
 import org.junit.Test;
 import static org.junit.Assert.*;
 
@@ -50,14 +51,35 @@ public class LiveTestScenariosTest {
         assertFalse(open.toSmartEdgeJson().contains("<font"));
     }
 
-    @Test public void capsuleTextFitsItsSmallerBudgetWithoutLosingTheTail() {
-        // The watch also shows capsuleContent (24-char limit). The sample must arrive whole there
-        // too, otherwise the "complete message" check would fail on the secondary surface.
+    @Test public void capsuleTextComesFromTheIslandNotFromTheBrandTitle() {
+        // Regression: the crescent window used to show only "淘宝闪购" because capsuleTitle was
+        // filled with the card title. The phone-side island wording is what it should carry.
         LiveWindowPayload open = LiveTestScenarios.takeoutOpen(KEY);
         assertNotNull(open);
-        assertEquals(LiveTestScenarios.TAKEOUT_OPEN_TEXT, open.capsuleContent());
+        assertEquals(LiveTestScenarios.TAKEOUT_OPEN_CAPSULE_TITLE, open.capsuleTitle());
+        assertEquals(LiveTestScenarios.TAKEOUT_OPEN_CAPSULE_CONTENT, open.capsuleContent());
+        assertNotEquals(open.title(), open.capsuleTitle());
+
         LiveWindowPayload update = LiveTestScenarios.takeoutUpdate(KEY);
         assertNotNull(update);
-        assertEquals(LiveTestScenarios.TAKEOUT_UPDATE_TEXT, update.capsuleContent());
+        assertEquals(LiveTestScenarios.TAKEOUT_UPDATE_CAPSULE_TITLE, update.capsuleTitle());
+        assertEquals(LiveTestScenarios.TAKEOUT_UPDATE_CAPSULE_CONTENT, update.capsuleContent());
+    }
+
+    @Test public void wireJsonPutsTheMessageInTheCapsuleSlots() {
+        LiveWindowPayload open = LiveTestScenarios.takeoutOpen(KEY);
+        assertNotNull(open);
+        var root = SimpleJson.parseObject(open.toSmartEdgeJson());
+        Map<?, ?> capsule = (Map<?, ?>) root.get("notification.live.capsule");
+        assertEquals(LiveTestScenarios.TAKEOUT_OPEN_CAPSULE_TITLE,
+                capsule.get("notification.live.capsuleTitle"));
+        assertEquals(LiveTestScenarios.TAKEOUT_OPEN_CAPSULE_CONTENT,
+                capsule.get("notification.live.capsuleContent"));
+        Map<?, ?> feature = (Map<?, ?>) root.get("notification.live.feature");
+        // No progress on these samples -> basic text template, which reads titleText/contentText.
+        assertEquals(LiveTestScenarios.TAKEOUT_OPEN_CAPSULE_TITLE,
+                feature.get("notification.live.feature.titleText"));
+        assertEquals(LiveTestScenarios.TAKEOUT_OPEN_CAPSULE_CONTENT,
+                feature.get("notification.live.feature.contentText"));
     }
 }

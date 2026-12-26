@@ -23,19 +23,29 @@ public final class LiveTestScenarios {
     /** Expected plain text after cleaning the update stage. */
     public static final String TAKEOUT_UPDATE_TEXT = "骑手即将送达，请保持电话畅通，准备取餐";
 
+    /** Phone-side island wording (弦月窗/胶囊), read from param_island, not from the card title. */
+    public static final String TAKEOUT_OPEN_CAPSULE_TITLE = "骑手已取餐";
+    public static final String TAKEOUT_OPEN_CAPSULE_CONTENT = "预计 12:30 送达";
+    public static final String TAKEOUT_UPDATE_CAPSULE_TITLE = "骑手即将送达";
+    public static final String TAKEOUT_UPDATE_CAPSULE_CONTENT = "请保持电话畅通";
+
     /** First stage: styled title and body, exactly the markup that used to leak onto the watch. */
     static final String TAKEOUT_OPEN_RAW =
             "{\"param_v2\":{\"protocol\":1,\"business\":\"takeout\",\"baseInfo\":{"
                     + "\"title\":\"<font color=\\\"#FF5500\\\">淘宝闪购</font>\","
                     + "\"content\":\"<font color=\\\"#FF5500\\\">预计 12:30 送达</font>"
-                    + "<font color=\\\"#666666\\\">，骑手已取餐正赶来</font>\"}}}";
+                    + "<font color=\\\"#666666\\\">，骑手已取餐正赶来</font>\"}},"
+                    + "\"param_island\":{\"bigIslandArea\":{\"imageTextInfoLeft\":{\"textInfo\":{"
+                    + "\"title\":\"骑手已取餐\",\"content\":\"预计 12:30 送达\"}}}}}";
 
     /** Second stage: the rider is about to arrive; still carries inline markup. */
     static final String TAKEOUT_UPDATE_RAW =
             "{\"param_v2\":{\"protocol\":1,\"business\":\"takeout\",\"baseInfo\":{"
                     + "\"title\":\"<font color=\\\"#FF5500\\\">淘宝闪购</font>\","
                     + "\"content\":\"<font color=\\\"#00AA00\\\">骑手即将送达</font>"
-                    + "<font color=\\\"#666666\\\">，请保持电话畅通，准备取餐</font>\"}}}";
+                    + "<font color=\\\"#666666\\\">，请保持电话畅通，准备取餐</font>\"}},"
+                    + "\"param_island\":{\"bigIslandArea\":{\"imageTextInfoLeft\":{\"textInfo\":{"
+                    + "\"title\":\"骑手即将送达\",\"content\":\"请保持电话畅通\"}}}}}";
 
     private LiveTestScenarios() {}
 

@@ -107,17 +107,84 @@ public final class HyperOsFocusParser {
         int progress = integer(v2, "progress", -1);
         String eventType = eventTypeFor(business, display, content);
 
+        // 弦月窗/胶囊 has its own text, independent of the card title and body. HyperOS carries the
+        // phone-side island wording in param_island (sometimes inside param_v2, sometimes beside it)
+        // and a short ticker; prefer those over echoing the card title, which for delivery cards is
+        // often just the brand ("淘宝闪购") and left the crescent showing nothing useful.
+        Map<String, Object> island = child(v2, "param_island");
+        if (island == null) island = child(root, "param_island");
+        String[] islandText = islandCapsuleText(island);
+        String ticker = firstNonEmpty(string(v2, "ticker"), string(root, "ticker"));
+        String status = content == null ? "" : content;
+
+        String capsuleTitle = firstNonEmpty(islandText[0], ticker);
+        String capsuleContent = islandText[1];
+        if (capsuleTitle == null) {
+            boolean brandOnly = LiveWindowPayload.EVENT_DELIVERY.equals(eventType)
+                    && isBrandOnlyTitle(display, appLabel);
+            if (brandOnly && !status.isEmpty()) {
+                // Promote the status line to the primary capsule slot and demote the brand to the
+                // secondary one, so the crescent shows the message instead of only "淘宝闪购".
+                capsuleTitle = status;
+                if (capsuleContent == null) capsuleContent = display;
+            } else {
+                capsuleTitle = display;
+            }
+        }
+        if (capsuleContent == null) capsuleContent = status;
+
         return new LiveWindowPayload(
                 LiveWindowPayload.SOURCE_DAEMON,
                 stableKey,
                 packageName,
                 display,
-                content == null ? "" : content,
-                display,
-                content == null ? "" : content,
+                status,
+                capsuleTitle,
+                capsuleContent == null ? "" : capsuleContent,
                 eventType,
                 progress,
                 LiveWindowPayload.OP_CREATE);
+    }
+
+    /**
+     * Reads the phone-side island text (超级岛 / 胶囊) from {@code param_island}.
+     *
+     * <p>Field names mirror what the phone itself renders and what WristKit reads: left text info
+     * for the headline, right text info as secondary, and a fixed-width digit block used by
+     * countdown-style islands. Each element may be {@code null}.</p>
+     */
+    private static String[] islandCapsuleText(Map<String, Object> island) {
+        if (island == null) return new String[]{null, null};
+        Map<String, Object> big = child(island, "bigIslandArea");
+        if (big == null) return new String[]{null, null};
+
+        Map<String, Object> leftText = child(child(big, "imageTextInfoLeft"), "textInfo");
+        String title = firstNonEmpty(string(leftText, "title"));
+        String content = firstNonEmpty(string(leftText, "content"));
+
+        Map<String, Object> rightText = child(child(big, "imageTextInfoRight"), "textInfo");
+        content = firstNonEmpty(content, string(rightText, "title"), string(rightText, "content"));
+
+        Map<String, Object> digit = child(big, "fixedWidthDigitInfo");
+        if (digit != null) {
+            String value = string(digit, "digit");
+            String caption = string(digit, "content");
+            if (value != null) {
+                title = firstNonEmpty(title, caption == null ? value : (value + " " + caption));
+            }
+        }
+        return new String[]{title, content};
+    }
+
+    /** True when the card title is only the app/shop brand, e.g. "淘宝闪购" vs app label "淘宝". */
+    private static boolean isBrandOnlyTitle(String title, String appLabel) {
+        if (title == null || appLabel == null) return false;
+        String candidate = title.trim();
+        String label = appLabel.trim();
+        if (candidate.isEmpty() || label.isEmpty()) return false;
+        return candidate.equalsIgnoreCase(label)
+                || candidate.startsWith(label)
+                || label.startsWith(candidate);
     }
 
     /** Explicit close card for a focus payload that was removed or marked cancelled. */

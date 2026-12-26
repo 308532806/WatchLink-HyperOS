@@ -284,6 +284,37 @@ scale = min(maxWidth / inkWidth, maxHeight / inkHeight)
 日志带 `scenario=TAKEOUT` 区分；真机实测 23:15 一轮 CREATE/UPDATE/CLOSE 全部 `START_SERVICE`。
 样例正文控制在 24 字内（胶囊字段上限），避免次显示面截尾。
 
+### 3.15 弦月窗只显示「淘宝闪购」四个字 —— 胶囊字段来源不对
+
+**症状**（用户反馈）：外卖实况测试发送后，完整实况窗正常；缩到**弦月窗**只显示淘宝图标 + 「淘宝闪购」，
+没有消息内容。而原来的「实况窗测试」在弦月窗能正常显示消息。
+
+**对比两张卡的报文**（`LiveWindowPayload.encodeSmartEdge`）：
+
+| 卡片 | capsuleTitle | capsuleContent | progress |
+| --- | --- | --- | --- |
+| 实况窗测试 | 模拟配送 | 预计10分钟 | 35（liveType 3） |
+| 外卖测试（旧） | 淘宝闪购 | 正文 | -1（liveType 1） |
+
+**根因**：`HyperOsFocusParser` 把 `display`（`baseInfo.title`）**同时**当作卡片 title 和 `capsuleTitle`。
+外卖卡的标题是品牌名，于是弦月窗读 `capsuleTitle` 时只拿到品牌。解析器此前也完全没读
+`param_island`（手机超级岛自己的胶囊文案）和 `ticker`。
+
+**修复**（`HyperOsFocusParser`）：
+
+1. 读取 `param_island.bigIslandArea`：`imageTextInfoLeft.textInfo.title/content` 作胶囊主/副文案，
+   `imageTextInfoRight.textInfo` 作副文案兜底，`fixedWidthDigitInfo.digit+content` 作主文案兜底；
+   `param_island` 可能在 `param_v2` 内也可能在根级，两处都查。字段名参照 WristKit。
+2. `ticker`（v2 或根级）作无 island 时的胶囊主文案。
+3. 仍然没有时：若事件为 `EVENT_DELIVERY` 且标题**只是品牌**（等于 appLabel，或互以前缀），
+   把正文提升为 `capsuleTitle`、品牌降为 `capsuleContent`；有信息量的标题（如「骑手已取餐」）保持不变。
+4. `LiveTestScenarios` 两段样例补上 `param_island`（`骑手已取餐 / 预计 12:30 送达` →
+   `骑手即将送达 / 请保持电话畅通`），`LiveTestScenariosTest` 断言报文 `capsule`/`feature` 槽位是消息而非品牌。
+
+> 验证边界：修复靠单测锁定（627 全绿）并在真机重装重启健康进程；但设备随即锁屏，
+> **弦月窗的实际显示尚未由用户目视确认**。若真机仍只显示品牌，可能是华为弦月窗读的不是
+> `capsuleTitle`，需要抓一次实际报文再定。
+
 ---
 
 ## 4. 关键设计决策
@@ -420,7 +451,7 @@ $env:ANDROID_HOME="$env:LOCALAPPDATA\Android\Sdk"
 $env:ANDROID_SDK_ROOT=$env:ANDROID_HOME
 $env:JAVA_TOOL_OPTIONS="-Duser.language=en -Duser.country=US"   # 让 javac 输出英文错误
 
-.\gradlew.bat test                      # 621 个单测
+.\gradlew.bat test                      # 627 个单测
 .\gradlew.bat assembleDebug
 .\gradlew.bat assembleRelease           # 需 keystore.properties 或环境变量
 

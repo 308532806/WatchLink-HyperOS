@@ -81,6 +81,54 @@ public class HyperOsFocusParserTest {
         assertEquals(LiveWindowPayload.EVENT_PICK_UP, parcel.eventType());
     }
 
+    @Test public void phoneIslandTextFeedsTheCrescentCapsule() {
+        LiveWindowPayload card = HyperOsFocusParser.parse("focus:island", "com.taobao.taobao", "淘宝",
+                "{\"param_v2\":{\"business\":\"takeout\",\"baseInfo\":{\"title\":\"淘宝闪购\",\"content\":\"预计 12:30 送达，骑手已取餐正赶来\"}},"
+                        + "\"param_island\":{\"bigIslandArea\":{\"imageTextInfoLeft\":{\"textInfo\":"
+                        + "{\"title\":\"骑手已取餐\",\"content\":\"预计 12:30 送达\"}}}}}", 2);
+        assertNotNull(card);
+        assertEquals("骑手已取餐", card.capsuleTitle());
+        assertEquals("预计 12:30 送达", card.capsuleContent());
+        // The card itself still shows the full title/body.
+        assertEquals("淘宝闪购", card.title());
+        assertEquals("预计 12:30 送达，骑手已取餐正赶来", card.text());
+    }
+
+    @Test public void islandInsideParamV2IsReadToo() {
+        LiveWindowPayload card = HyperOsFocusParser.parse("focus:island2", "com.taobao.taobao", "淘宝",
+                payload("{\"business\":\"takeout\",\"baseInfo\":{\"title\":\"淘宝闪购\",\"content\":\"骑手已取餐正赶来\"},"
+                        + "\"param_island\":{\"bigIslandArea\":{\"imageTextInfoLeft\":{\"textInfo\":{\"title\":\"骑手已取餐\"}}}}}"), 2);
+        assertNotNull(card);
+        assertEquals("骑手已取餐", card.capsuleTitle());
+    }
+
+    @Test public void brandOnlyDeliveryTitlePromotesTheStatusToTheCapsuleTitle() {
+        // No island text at all: the crescent must not fall back to just the brand name.
+        LiveWindowPayload card = HyperOsFocusParser.parse("focus:brand", "com.taobao.taobao", "淘宝",
+                payload("{\"business\":\"takeout\",\"baseInfo\":{\"title\":\"淘宝闪购\",\"content\":\"预计 12:30 送达，骑手已取餐正赶来\"}}"), 2);
+        assertNotNull(card);
+        assertEquals("预计 12:30 送达，骑手已取餐正赶来", card.capsuleTitle());
+        assertEquals("淘宝闪购", card.capsuleContent());
+        assertEquals("淘宝闪购", card.title());
+    }
+
+    @Test public void tickerIsUsedForTheCapsuleWhenThereIsNoIslandText() {
+        LiveWindowPayload card = HyperOsFocusParser.parse("focus:ticker", "com.taobao.taobao", "淘宝",
+                "{\"param_v2\":{\"business\":\"takeout\",\"ticker\":\"骑手正在赶来\","
+                        + "\"baseInfo\":{\"title\":\"淘宝闪购\",\"content\":\"预计 12:30 送达\"}}}", 2);
+        assertNotNull(card);
+        assertEquals("骑手正在赶来", card.capsuleTitle());
+        assertEquals("预计 12:30 送达", card.capsuleContent());
+    }
+
+    @Test public void anInformativeTitleStaysTheCapsuleTitle() {
+        LiveWindowPayload card = HyperOsFocusParser.parse("focus:info", "com.taobao.taobao", "淘宝",
+                payload("{\"business\":\"takeout\",\"baseInfo\":{\"title\":\"骑手已取餐\",\"content\":\"预计 12:30 送达\"}}"), 2);
+        assertNotNull(card);
+        assertEquals("骑手已取餐", card.capsuleTitle());
+        assertEquals("预计 12:30 送达", card.capsuleContent());
+    }
+
     @Test public void legacyTopLevelTitleAndContentStillParse() {
         LiveWindowPayload card = HyperOsFocusParser.parse("focus:2", BASE, "打车",
                 "{\"title\":\"司机已接单\",\"content\":\"3 分钟到达\"}", 2);

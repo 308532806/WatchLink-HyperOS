@@ -137,6 +137,10 @@ adb pull <path> .apk-analysis/deskclock.apk
   `INLINE_FORMAT` 正则 + HTML 还原，并把外卖归 DELIVERY。
   回归入口：应用「状态与诊断 → 功能测试 → 外卖实况测试（模拟淘宝）」，载荷 `LiveTestScenarios`
   走真实解析链路下发（create→6s update→14s close），日志 `HEALTH_LIVE_TEST ... scenario=TAKEOUT`。
+- **弦月窗/胶囊读的是 `capsuleTitle`（及 `capsuleContent`），不是卡片标题**。`HyperOsFocusParser`
+  曾把 `baseInfo.title` 同时填给两者，外卖卡标题只是品牌（「淘宝闪购」）→ 弦月窗只显示品牌名。
+  正确来源：`param_island.bigIslandArea.imageTextInfoLeft/Right` 的 `textInfo`、`ticker`；
+  都没有且标题只是 appLabel 品牌时，对 `EVENT_DELIVERY` 把正文提升为 `capsuleTitle`、品牌降为 `capsuleContent`。
 
 ## 7. 手机端展示：桌面小组件 + 控制中心磁贴
 
