@@ -29,6 +29,12 @@ public final class LiveTestScenarios {
     public static final String TAKEOUT_UPDATE_CAPSULE_TITLE = "骑手即将送达";
     public static final String TAKEOUT_UPDATE_CAPSULE_CONTENT = "请保持电话畅通";
 
+    /** Expected single-line capsule shown in the crescent: primary and secondary folded together. */
+    public static final String TAKEOUT_OPEN_CAPSULE_LINE =
+            TAKEOUT_OPEN_CAPSULE_TITLE + " · " + TAKEOUT_OPEN_CAPSULE_CONTENT;
+    public static final String TAKEOUT_UPDATE_CAPSULE_LINE =
+            TAKEOUT_UPDATE_CAPSULE_TITLE + " · " + TAKEOUT_UPDATE_CAPSULE_CONTENT;
+
     /** First stage: styled title and body, exactly the markup that used to leak onto the watch. */
     static final String TAKEOUT_OPEN_RAW =
             "{\"param_v2\":{\"protocol\":1,\"business\":\"takeout\",\"baseInfo\":{"

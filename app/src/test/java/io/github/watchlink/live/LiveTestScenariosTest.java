@@ -56,13 +56,15 @@ public class LiveTestScenariosTest {
         // filled with the card title. The phone-side island wording is what it should carry.
         LiveWindowPayload open = LiveTestScenarios.takeoutOpen(KEY);
         assertNotNull(open);
-        assertEquals(LiveTestScenarios.TAKEOUT_OPEN_CAPSULE_TITLE, open.capsuleTitle());
+        // The crescent is a single line, so the secondary text is folded into the primary line
+        // within the 20-character capsule-title budget.
+        assertEquals(LiveTestScenarios.TAKEOUT_OPEN_CAPSULE_LINE, open.capsuleTitle());
         assertEquals(LiveTestScenarios.TAKEOUT_OPEN_CAPSULE_CONTENT, open.capsuleContent());
         assertNotEquals(open.title(), open.capsuleTitle());
 
         LiveWindowPayload update = LiveTestScenarios.takeoutUpdate(KEY);
         assertNotNull(update);
-        assertEquals(LiveTestScenarios.TAKEOUT_UPDATE_CAPSULE_TITLE, update.capsuleTitle());
+        assertEquals(LiveTestScenarios.TAKEOUT_UPDATE_CAPSULE_LINE, update.capsuleTitle());
         assertEquals(LiveTestScenarios.TAKEOUT_UPDATE_CAPSULE_CONTENT, update.capsuleContent());
     }
 
@@ -71,13 +73,13 @@ public class LiveTestScenariosTest {
         assertNotNull(open);
         var root = SimpleJson.parseObject(open.toSmartEdgeJson());
         Map<?, ?> capsule = (Map<?, ?>) root.get("notification.live.capsule");
-        assertEquals(LiveTestScenarios.TAKEOUT_OPEN_CAPSULE_TITLE,
+        assertEquals(LiveTestScenarios.TAKEOUT_OPEN_CAPSULE_LINE,
                 capsule.get("notification.live.capsuleTitle"));
         assertEquals(LiveTestScenarios.TAKEOUT_OPEN_CAPSULE_CONTENT,
                 capsule.get("notification.live.capsuleContent"));
         Map<?, ?> feature = (Map<?, ?>) root.get("notification.live.feature");
         // No progress on these samples -> basic text template, which reads titleText/contentText.
-        assertEquals(LiveTestScenarios.TAKEOUT_OPEN_CAPSULE_TITLE,
+        assertEquals(LiveTestScenarios.TAKEOUT_OPEN_CAPSULE_LINE,
                 feature.get("notification.live.feature.titleText"));
         assertEquals(LiveTestScenarios.TAKEOUT_OPEN_CAPSULE_CONTENT,
                 feature.get("notification.live.feature.contentText"));

@@ -87,7 +87,7 @@ public class HyperOsFocusParserTest {
                         + "\"param_island\":{\"bigIslandArea\":{\"imageTextInfoLeft\":{\"textInfo\":"
                         + "{\"title\":\"骑手已取餐\",\"content\":\"预计 12:30 送达\"}}}}}", 2);
         assertNotNull(card);
-        assertEquals("骑手已取餐", card.capsuleTitle());
+        assertEquals("骑手已取餐 · 预计 12:30 送达", card.capsuleTitle());
         assertEquals("预计 12:30 送达", card.capsuleContent());
         // The card itself still shows the full title/body.
         assertEquals("淘宝闪购", card.title());
@@ -99,7 +99,7 @@ public class HyperOsFocusParserTest {
                 payload("{\"business\":\"takeout\",\"baseInfo\":{\"title\":\"淘宝闪购\",\"content\":\"骑手已取餐正赶来\"},"
                         + "\"param_island\":{\"bigIslandArea\":{\"imageTextInfoLeft\":{\"textInfo\":{\"title\":\"骑手已取餐\"}}}}}"), 2);
         assertNotNull(card);
-        assertEquals("骑手已取餐", card.capsuleTitle());
+        assertEquals("骑手已取餐 · 骑手已取餐正赶来", card.capsuleTitle());
     }
 
     @Test public void brandOnlyDeliveryTitlePromotesTheStatusToTheCapsuleTitle() {
@@ -117,7 +117,7 @@ public class HyperOsFocusParserTest {
                 "{\"param_v2\":{\"business\":\"takeout\",\"ticker\":\"骑手正在赶来\","
                         + "\"baseInfo\":{\"title\":\"淘宝闪购\",\"content\":\"预计 12:30 送达\"}}}", 2);
         assertNotNull(card);
-        assertEquals("骑手正在赶来", card.capsuleTitle());
+        assertEquals("骑手正在赶来 · 预计 12:30 送达", card.capsuleTitle());
         assertEquals("预计 12:30 送达", card.capsuleContent());
     }
 
@@ -125,8 +125,19 @@ public class HyperOsFocusParserTest {
         LiveWindowPayload card = HyperOsFocusParser.parse("focus:info", "com.taobao.taobao", "淘宝",
                 payload("{\"business\":\"takeout\",\"baseInfo\":{\"title\":\"骑手已取餐\",\"content\":\"预计 12:30 送达\"}}"), 2);
         assertNotNull(card);
-        assertEquals("骑手已取餐", card.capsuleTitle());
+        assertEquals("骑手已取餐 · 预计 12:30 送达", card.capsuleTitle());
         assertEquals("预计 12:30 送达", card.capsuleContent());
+    }
+
+    @Test public void secondaryCapsuleTextIsDroppedWhenFoldingWouldExceedTheBudget() {
+        // "骑手已取餐 · <长副文案>" would exceed 20 characters: keep the primary line whole instead
+        // of truncating either half.
+        LiveWindowPayload card = HyperOsFocusParser.parse("focus:longcap", "com.taobao.taobao", "淘宝",
+                payload("{\"business\":\"takeout\",\"baseInfo\":{\"title\":\"骑手已取餐\","
+                        + "\"content\":\"预计 12:30 送达，骑手已取餐正赶来\"}}"), 2);
+        assertNotNull(card);
+        assertEquals("骑手已取餐", card.capsuleTitle());
+        assertEquals("预计 12:30 送达，骑手已取餐正赶来", card.capsuleContent());
     }
 
     @Test public void legacyTopLevelTitleAndContentStillParse() {

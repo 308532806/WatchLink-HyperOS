@@ -111,7 +111,7 @@ public record LiveWindowPayload(
     private static final int PROGRESS_BG_COLOR = 0x19000000;
     private static final int MAX_TITLE_LEN = 48;
     private static final int MAX_TEXT_LEN = 120;
-    private static final int MAX_CAPSULE_TITLE_LEN = 20;
+    public static final int MAX_CAPSULE_TITLE_LEN = 20;
     private static final int MAX_CAPSULE_CONTENT_LEN = 24;
     private static final int MAX_KEY_LEN = 160;
 

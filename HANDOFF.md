@@ -311,9 +311,15 @@ scale = min(maxWidth / inkWidth, maxHeight / inkHeight)
 4. `LiveTestScenarios` 两段样例补上 `param_island`（`骑手已取餐 / 预计 12:30 送达` →
    `骑手即将送达 / 请保持电话畅通`），`LiveTestScenariosTest` 断言报文 `capsule`/`feature` 槽位是消息而非品牌。
 
-> 验证边界：修复靠单测锁定（627 全绿）并在真机重装重启健康进程；但设备随即锁屏，
-> **弦月窗的实际显示尚未由用户目视确认**。若真机仍只显示品牌，可能是华为弦月窗读的不是
-> `capsuleTitle`，需要抓一次实际报文再定。
+> 真机实测（用户反馈）：第一段弦月窗显示「骑手已取餐」，随后「骑手即将送达」——修复生效。
+>
+> **进一步实测发现**：弦月窗是**单行**，只渲染 `capsuleTitle`；`capsuleContent`（副文案
+> 「预计 12:30 送达」）不会出现在弦月窗。因此再加一步折叠：非 `PICK_UP` 事件且主副文案都存在、
+> `primary + " · " + secondary` 不超过 20 字（`LiveWindowPayload.MAX_CAPSULE_TITLE_LEN`，已改 public）时，
+> 合并进 `capsuleTitle`，否则保留主文案不动（不截断任何一半）。
+> 样例期望随之变为 `骑手已取餐 · 预计 12:30 送达` / `骑手即将送达 · 请保持电话畅通`。
+> 新增 `secondaryCapsuleTextIsDroppedWhenFoldingWouldExceedTheBudget` 锁定预算分支。
+> 折叠后的真机显示仍待用户复测（重装并重启健康进程后设备锁屏）。
 
 ---
 
@@ -451,7 +457,7 @@ $env:ANDROID_HOME="$env:LOCALAPPDATA\Android\Sdk"
 $env:ANDROID_SDK_ROOT=$env:ANDROID_HOME
 $env:JAVA_TOOL_OPTIONS="-Duser.language=en -Duser.country=US"   # 让 javac 输出英文错误
 
-.\gradlew.bat test                      # 627 个单测
+.\gradlew.bat test                      # 628 个单测
 .\gradlew.bat assembleDebug
 .\gradlew.bat assembleRelease           # 需 keystore.properties 或环境变量
 

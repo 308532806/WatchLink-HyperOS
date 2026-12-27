@@ -132,6 +132,9 @@ public final class HyperOsFocusParser {
             }
         }
         if (capsuleContent == null) capsuleContent = status;
+        if (!LiveWindowPayload.EVENT_PICK_UP.equals(eventType)) {
+            capsuleTitle = joinCapsule(capsuleTitle, capsuleContent);
+        }
 
         return new LiveWindowPayload(
                 LiveWindowPayload.SOURCE_DAEMON,
@@ -185,6 +188,21 @@ public final class HyperOsFocusParser {
         return candidate.equalsIgnoreCase(label)
                 || candidate.startsWith(label)
                 || label.startsWith(candidate);
+    }
+
+    /**
+     * Folds the secondary capsule text into the primary line.
+     *
+     * <p>The watch's crescent window (弦月窗) is a single line rendered from {@code capsuleTitle};
+     * {@code capsuleContent} does not appear there. When both exist and the combined line still fits
+     * the capsule-title budget (20 characters), show them together as "主文案 · 副文案". Otherwise
+     * the primary line is kept intact — the message matters more than the detail.</p>
+     */
+    private static String joinCapsule(String primary, String secondary) {
+        if (primary == null || primary.isEmpty()) return secondary == null ? primary : secondary;
+        if (secondary == null || secondary.isEmpty() || secondary.equals(primary)) return primary;
+        String joined = primary + " · " + secondary;
+        return joined.length() <= LiveWindowPayload.MAX_CAPSULE_TITLE_LEN ? joined : primary;
     }
 
     /** Explicit close card for a focus payload that was removed or marked cancelled. */
