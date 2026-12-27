@@ -551,6 +551,10 @@ HyperOS 分支（`installHyperOsClock`）只装了闹钟桥，**从未创建计�
 - 测试：`ReleaseContractTest.updaterPinsTheOfficialReleaseSignerAndExplainsSignatureSkips` 锁定指纹与文案；
   全量 **643 tests / 0 failures**。
 
+**真机验证（2026-12-27 18:44，用户确认）**：从官方签名的 0.82.0（175）经应用内「检查更新」升级到 0.82.1（176），
+只下载一次、正常调起系统安装器并安装成功；用户反馈「可以正常应用内更新了」。设备核对 `versionName=0.82.1 / versionCode=176`，
+`lastUpdateTime=18:44:30`，签名保持官方证书 `dfb942…`。0.82.1 由此闭环。
+
 **注意**：官方正式版（release 签名）的应用内更新路径逻辑不变；固定指纹只接受本仓库官方证书签的 APK。
 以后若轮换发布密钥，必须同步更新 `OFFICIAL_SIGNER_SHA256`。
 
