@@ -432,36 +432,64 @@ HyperOS 分支（`installHyperOsClock`）只装了闹钟桥，**从未创建计�
 - `onRingStarted`：若 `alertEnabled`（仅 `countdown_enabled` 总开关 + SenderVerifier，**不要求开启实况窗**）
   → `TimerRing.start(1, elapsed, wall, elapsed)` 生成 UUID run + reminder（0x3xxxxxxx）→
   `DailyAlarmWire.OPEN` 给 HEALTH：`TimerRing.TYPE_EXTRA="reminderKind"="TIMER"`、`run`、`reminder`、`at`、`elapsed`、
-  `title="倒计时"`、`snoozeMinutes=0`、`openIdentifier=HuaweiReminderService.dailyIdentifier(run, reminder, 0)`。
-  设置 `ring`、`ringActionTaken=false`，`worker.postDelayed(ringTimeout, MAX_WINDOW=10min)` 兜底 END。
-  重复的 TIMER_ALERT 启动在 `ring != null` 时忽略。
+  `title="倒计时"`、`snoozeMinutes=HuaweiReminderService.SNOOZE_MINUTES`（5）、
+  `openIdentifier=HuaweiReminderService.dailyIdentifier(run, reminder, 1)`。
+  ⚠️ **`snoozeMinutes` 必须非 0**：`HuaweiReminderService.openIntent` 只在 `PhoneRingWire.validSnooze()` 时写
+  `snooze_delay`；给 0 时字段缺失，华为把提醒降级为普通通知——用户实测手表只有实况卡关闭、不震动。
+  与 §3.5 闹钟是同一个坑。改回 5 后华为才按强提醒下发（`R_ExternalPhoneService: sendAlarmToDevice`）。
+  设置 `ring`、`ringActionTaken=false`、`ringDurationMs=prefs.duration`，`worker.postDelayed(ringTimeout,
+  MAX_WINDOW=10min)` 兜底 END。重复的 TIMER_ALERT 启动在 `ring != null` 时忽略。
 - 手表回传：注册 `DailyAlarmWire.STATUS`（同一 receiver，同样 SenderVerifier + registered-only 校验）。
-  `kind=="DISMISS"` 且 `ring.event.accepts(type,run,reminder,at,seen,now,monotonic)` → `nativeDismiss.invoke(null, app)`
-  → `HYPEROS_TIMER_ACTION kind=DISMISS` → `finishRing("WATCH_DISMISS")`。`snoozeMinutes=0`，**不提供延后**
-  （SNOOZE 忽略；ColorOS 的重新计时/延后需 restartVerified，小米未移植）。
+  - `kind=="DISMISS"` 且 `ring.event.accepts(type,run,reminder,at,seen,now,monotonic)` → `nativeDismiss.invoke(null, app)`
+    → `HYPEROS_TIMER_ACTION kind=DISMISS` → `finishRing("WATCH_DISMISS")`。
+  - `kind=="SNOOZE"` → 同样先 `nativeDismiss.invoke(null, app)` 停手机铃声 →
+    `HYPEROS_TIMER_ACTION kind=SNOOZE duration_ms=…` → `finishRing("WATCH_SNOOZE")` → `startCountdown(duration)`。
+- 延后时长：`settings.isTimerRestartEnabled()`（UI「表端延后改为再次计时」）开启且 `ringDurationMs>0` → **原时长**；
+  否则默认 `HuaweiReminderService.SNOOZE_MINUTES * 60_000 = 300000`（**5 分钟**）。`ringDurationMs` 在 onRingStarted
+  时从 prefs `duration` 读取（到点后 duration 仍保留原值）。
+- `startCountdown(durationMs)`：`app.startService(new Intent().setComponent(new ComponentName(pkg,
+  "com.android.deskclock.timer.TimerService")).putExtra("timer.intent.extra", ms).putExtra("timer.intent.extra.duration", ms))`。
+  反编译 `TimerService.onStartCommand` 证实：有 `timer.intent.extra` 即取该 long 为剩余毫秒，
+  `time = System.currentTimeMillis() + extra`、`remain=extra`、`duration=extra.duration?:extra`、label 取
+  `action.timer_name`，随后 `startTimer(Timer)`——与用户点开始等价。成功记 `HYPEROS_TIMER_RESTART duration_ms=…`。
 - `finishRing(reason)`：清 `ring`、取消 timeout、发 `DailyAlarmWire.END`（同 run/reminder/type + `closeWatch=true`）
-  → `HYPEROS_TIMER_RING_END reason=…`。触发原因：`PHONE_DISMISSED`（hook）、`WATCH_DISMISS`、`TIMEOUT`、
+  → `HYPEROS_TIMER_RING_END reason=…`。触发原因：`PHONE_DISMISSED`（hook）、`WATCH_DISMISS`、`WATCH_SNOOZE`、`TIMEOUT`、
   `DISABLED`（关总开关）、`CLOSED`（模块关闭）。
 - `HEALTH_READY` 重放：实况卡仍 replay；若 `ring != null` 且在 `MAX_WINDOW` 内 → 重新 `openRing()`。
 - `busy()` 在 `ring != null` 时也返回 true。
 
-**真机验证**（20 秒预设；日志）：
+**真机验证一**（20 秒预设，`snoozeMinutes=0` 的旧版；手机端停止）：日志只有 `HYPEROS_TIMER_RING`、
+`DAILY_HEALTH_OUTBOUND` 与停铃后的 `DAILY_HEALTH_CLOSE_OUTBOUND`；华为降级为普通通知，手表不震动。
+
+**真机验证二**（改成 `snoozeMinutes=5` 后，20 秒预设；日志 + 用户实际在手表上按了「延后」）：
 
 ```
-15:18:15.072 HYPEROS_TIMER_CARD op=CLOSE
-15:18:15.093 HYPEROS_TIMER_RING
-15:18:15.101 DAILY_HEALTH_SENT source=CLOCK
-15:18:15.106 DAILY_HEALTH_SERVICE_RECEIVED source=CLOCK
-15:18:15.110 DAILY_HEALTH_OUTBOUND source=CLOCK
-（从手机端停止）15:18:27.828 HYPEROS_TIMER_RING_END reason=PHONE_DISMISSED
-15:18:27.837 DAILY_HEALTH_CLOSE_OUTBOUND source=CLOCK
-DC:AlarmHelper: sendBroadcast com.android.deskclock.ALERT_UI_DISMISS → AlarmService onDestroy → stop done
+15:27:34.162 HYPEROS_TIMER_CARD op=CREATE
+            … 每秒 HYPEROS_TIMER_CARD op=UPDATE …
+15:27:54.085 HYPEROS_TIMER_CARD op=CLOSE
+15:27:54.100 HYPEROS_TIMER_RING
+15:27:54.117 DAILY_HEALTH_SENT / SERVICE_RECEIVED / OUTBOUND source=CLOCK
+15:27:54.117 R_ExternalPhoneService: … sendAlarmToDevice isSendClockToDevice = true
+15:27:58.917 DAILY_HEALTH_SNOOZE source=CLOCK           ← 手表回传 SNOOZE（证明强提醒已响并被操作）
+15:27:58.922 HYPEROS_TIMER_ACTION kind=SNOOZE duration_ms=300000
+15:27:58.922 HYPEROS_TIMER_RING_END reason=WATCH_SNOOZE
+15:27:58.923 HYPEROS_TIMER_RESTART duration_ms=300000
+15:27:58.932 DAILY_HEALTH_CLOSE_OUTBOUND source=CLOCK
+15:27:59.011 HYPEROS_TIMER_CARD op=CREATE                ← 新的 5 分钟计时卡片
+（系统）ActivityManager Background started FGS … cmp=com.android.deskclock/.timer.TimerService (has extras)
+（prefs）timestate=1 duration=300000 timerremained=300000 endtime=1798356778927
+（清理测试）am broadcast -a action.timer_cancel -p com.android.deskclock → 15:28:12.720 CARD op=CLOSE，timestate=0
 ```
 
-**未验证/边界**：强提醒已交给华为健康（`DAILY_HEALTH_OUTBOUND`）且手机停铃会发 `DAILY_HEALTH_CLOSE_OUTBOUND`；
-但手表端实际是否震动/响铃及「在手表点关闭能停掉手机铃声」需用户佩戴实测（`WATCH_DISMISS` 分支代码路径与
-ColorOS 相同，`nativeDismiss.invoke` 未经真机手表点击验证）。到点后手机/手表任一方停止都会发 END；若响铃经
-非 `dismissTimer` 的路径结束（如异常中断），`ring` 可能保留到 10 分钟超时兜底。**不提供延后/重新计时**。
+手机端停铃（`am broadcast -a action.timer_dismiss` 或 `AlarmHelper.dismissTimer`）此前也已验证：
+`HYPEROS_TIMER_RING_END reason=PHONE_DISMISSED` → `DAILY_HEALTH_CLOSE_OUTBOUND` → AlarmService onDestroy。
+
+**已验证 / 边界**：
+- ✅ 到点强提醒：手表震动/响铃并被实际操作（SNOOZE 回传）；✅ 表端延后 → 停手机铃 + 重开 5 分钟计时
+  （`duration_ms=300000`，小米原生 `timestate=1`、卡片重建）；✅ 手机端停铃 → `PHONE_DISMISSED` → 手表收提醒。
+- 延后**原时长**分支（设置「表端延后改为再次计时」开启）未单独真机点验（当前该开关为关，走了默认 5 分钟）。
+- 表端「关闭（DISMISS）」本次未单独点验；它与 SNOOZE 共用同一校验与 `nativeDismiss.invoke` 路径，手机端 dismiss 已验证。
+- 若响铃经非 `dismissTimer` 的路径结束（异常中断），`ring` 可能保留到 10 分钟超时兜底。
 
 ---
 

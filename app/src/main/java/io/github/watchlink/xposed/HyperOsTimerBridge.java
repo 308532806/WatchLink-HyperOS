@@ -1,6 +1,7 @@
 package io.github.watchlink.xposed;
 
 import android.content.BroadcastReceiver;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -71,6 +72,7 @@ final class HyperOsTimerBridge {
     // Ringing (worker-confined). ring is the live watch reminder; nativeDismiss is AlarmHelper.dismissTimer.
     private volatile TimerRing ring;
     private boolean ringActionTaken;
+    private long ringDurationMs;
     private Method nativeDismiss;
 
     HyperOsTimerBridge(Context app, HostSettings settings) {
@@ -214,6 +216,7 @@ final class HyperOsTimerBridge {
         long elapsed = SystemClock.elapsedRealtime();
         ring = TimerRing.start(HyperOsTimerState.TIMER_ID, elapsed, wall, elapsed);
         ringActionTaken = false;
+        ringDurationMs = clockPrefs.getLong(HyperOsTimerState.KEY_DURATION, 0L);
         ProbeLog.info("HYPEROS_TIMER_RING");
         openRing();
         worker.removeCallbacks(ringTimeout);
@@ -223,7 +226,10 @@ final class HyperOsTimerBridge {
     private void openRing() {
         TimerRing event = ring;
         if (closed || event == null) return;
-        int snooze = 0; // Xiaomi restart not verified: no snooze button on the watch.
+        // snooze_delay (5) is mandatory for Huawei's strong reminder: with 0 the reminder is
+        // downgraded to an ordinary notification and the watch neither rings nor vibrates.
+        // The delay also gives the watch its Snooze button; SNOOZE is handled below.
+        int snooze = HuaweiReminderService.SNOOZE_MINUTES;
         Intent open = message(DailyAlarmWire.OPEN, event)
                 .putExtra("at", event.wall())
                 .putExtra("elapsed", event.elapsed())
@@ -242,26 +248,59 @@ final class HyperOsTimerBridge {
                 .putExtra("reminder", event.reminder());
     }
 
-    /** Watch answer: DISMISS stops the Xiaomi ring through AlarmHelper.dismissTimer. */
+    /**
+     * Watch answer. DISMISS stops the Xiaomi ring through AlarmHelper.dismissTimer. SNOOZE also
+     * stops the ring, then starts a fresh countdown: the original duration when the user enabled
+     * "表端延后改为再次计时", otherwise Huawei's snooze delay (5 minutes).
+     */
     private void handleWatchAction(Intent intent) {
         TimerRing event = ring;
         Method dismiss = nativeDismiss;
         if (closed || !alertEnabled || event == null || ringActionTaken || dismiss == null) return;
         String kind = intent.getStringExtra("kind");
-        if (!"DISMISS".equals(kind)) return; // No snooze offered (snoozeMinutes = 0).
+        boolean snooze = "SNOOZE".equals(kind);
+        if (!snooze && !"DISMISS".equals(kind)) return;
         if (!event.accepts(intent.getStringExtra(TimerRing.TYPE_EXTRA), intent.getStringExtra("run"),
                 intent.getIntExtra("reminder", 0), intent.getLongExtra("at", 0),
                 intent.getLongExtra("elapsed", -1), System.currentTimeMillis(), SystemClock.elapsedRealtime())) return;
         ringActionTaken = true;
         try {
             dismiss.invoke(null, app);
-            ProbeLog.info("HYPEROS_TIMER_ACTION kind=DISMISS");
         } catch (ReflectiveOperationException | RuntimeException error) {
             ringActionTaken = false;
             ProbeLog.failure("HYPEROS_TIMER_ALERT_UNAVAILABLE", error);
             return;
         }
-        finishRing("WATCH_DISMISS");
+        if (snooze) {
+            long minutes = HuaweiReminderService.SNOOZE_MINUTES;
+            long duration = settings.isTimerRestartEnabled() && ringDurationMs > 0 ? ringDurationMs : minutes * 60_000L;
+            ProbeLog.info("HYPEROS_TIMER_ACTION kind=SNOOZE duration_ms=" + duration);
+            finishRing("WATCH_SNOOZE");
+            startCountdown(duration);
+        } else {
+            ProbeLog.info("HYPEROS_TIMER_ACTION kind=DISMISS");
+            finishRing("WATCH_DISMISS");
+        }
+    }
+
+    /**
+     * Starts a fresh Xiaomi countdown through TimerService's own intent contract (the one its
+     * voice/assistant entry uses): {@code timer.intent.extra} is the remaining ms, time becomes
+     * now + extra, and the optional duration defaults to it. TimerService.onStartCommand then
+     * runs startTimer(), exactly as if the user had pressed start.
+     */
+    private void startCountdown(long durationMs) {
+        if (durationMs <= 0) return;
+        try {
+            Intent start = new Intent().setComponent(new ComponentName(app.getPackageName(),
+                            "com.android.deskclock.timer.TimerService"))
+                    .putExtra("timer.intent.extra", durationMs)
+                    .putExtra("timer.intent.extra.duration", durationMs);
+            app.startService(start);
+            ProbeLog.info("HYPEROS_TIMER_RESTART duration_ms=" + durationMs);
+        } catch (RuntimeException unavailable) {
+            ProbeLog.failure("HYPEROS_TIMER_ALERT_UNAVAILABLE", unavailable);
+        }
     }
 
     /** Ring finished (phone dismissed, watch dismissed, timeout, disabled or module closed). */

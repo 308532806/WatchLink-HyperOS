@@ -139,11 +139,16 @@ adb pull <path> .apk-analysis/deskclock.apk
   `com.android.deskclock.alarm.alert.AlarmService.onStartCommand`（public；action `com.android.deskclock.TIMER_ALERT`）
   作为响铃开始；Hook public static `com.android.deskclock.util.AlarmHelper.dismissTimer(Context)` 作为响铃结束
   （通知栏/语音助手/手表停止都走它；`am broadcast -a action.timer_dismiss -p com.android.deskclock` 可触发）。
-  开始 → `DailyAlarmWire.OPEN`：`TimerRing.TYPE_EXTRA="TIMER"`、`run`(UUID)、`reminder`(0x3xxxxxxx)、`at`、`elapsed`、
-  `title="倒计时"`、`snoozeMinutes=0`、`openIdentifier=HuaweiReminderService.dailyIdentifier(run,reminder,0)`；
-  手表 `STATUS kind=DISMISS` → 反射 `dismissTimer.invoke(null, app)` → END(closeWatch=true)。小米的 snooze/restart
-  未移植 → 固定 snoozeMinutes=0、忽略 SNOOZE。日志：`HYPEROS_TIMER_RING`、`HYPEROS_TIMER_ACTION kind=DISMISS`、
-  `HYPEROS_TIMER_RING_END reason=PHONE_DISMISSED|WATCH_DISMISS|TIMEOUT|DISABLED|CLOSED`、
+  `snooze_delay` 必须非 0：`openIntent` 只在 `validSnooze(snoozeMinutes)` 时写该字段，给 0 会被华为降级成普通通知
+  →「手表只关闭实况卡、不震动」。固定 `snoozeMinutes=HuaweiReminderService.SNOOZE_MINUTES`（5）+
+  `openIdentifier=dailyIdentifier(run,reminder,1)`。手表 `STATUS kind=DISMISS` → 反射 `dismissTimer.invoke(null, app)`
+  → END；`kind=SNOOZE` → 停铃 + `startService(TimerService)` 重开计时：
+  `putExtra("timer.intent.extra", ms)` + `timer.intent.extra.duration=ms`（`onStartCommand` 取剩余毫秒，
+  `time=now+extra`，随后 `startTimer`）。延后时长默认 300000ms(5 分钟)；`countdown_restart_on_snooze` 开启时用
+  记录的原 `duration`。真机：`DAILY_HEALTH_SNOOZE source=CLOCK` → `HYPEROS_TIMER_ACTION kind=SNOOZE duration_ms=300000`
+  → `HYPEROS_TIMER_RING_END reason=WATCH_SNOOZE` → `HYPEROS_TIMER_RESTART` → 新 `CARD op=CREATE`，prefs `timestate=1`。
+  日志：`HYPEROS_TIMER_RING`、`HYPEROS_TIMER_ACTION kind=…`、`HYPEROS_TIMER_RESTART duration_ms=…`、
+  `HYPEROS_TIMER_RING_END reason=PHONE_DISMISSED|WATCH_DISMISS|WATCH_SNOOZE|TIMEOUT|DISABLED|CLOSED`、
   `DAILY_HEALTH_OUTBOUND`（到点）/`DAILY_HEALTH_CLOSE_OUTBOUND`（停铃）。
 - 电量：`DeviceBatteryInfo` 路径，事件 `HEALTH_WATCH_BATTERY_QUERY_SENT` / `HEALTH_WATCH_BATTERY_UPDATED`。
 - **实况文本先剥 HTML，再按字符预算截断**：有的应用（淘宝外卖实测）把 `Html.toHtml()` 输出塞进
