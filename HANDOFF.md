@@ -17,7 +17,7 @@
 | applicationId | `io.github.maimaiguanfan.watchlink` → **`io.github.wenhelinlu.hyperwatchlink`** |
 | Java 包名 namespace | `io.github.watchlink`（**未改**，只改 applicationId） |
 | 应用显示名 | HyperWatchLink |
-| 当前版本 | `0.80.0` / versionCode `173` |
+| 当前版本 | `0.81.0` / versionCode `174` |
 | 签名 | `release.jks`（别名 `nerdcontrol`），SHA-256 `dfb9422f...39333b47` |
 | 密钥位置 | `D:\Work\AndroidStudioProjects\NerdControl-release\`（**仓库外，需备份**） |
 
@@ -319,7 +319,9 @@ scale = min(maxWidth / inkWidth, maxHeight / inkHeight)
 > 合并进 `capsuleTitle`，否则保留主文案不动（不截断任何一半）。
 > 样例期望随之变为 `骑手已取餐 · 预计 12:30 送达` / `骑手即将送达 · 请保持电话畅通`。
 > 新增 `secondaryCapsuleTextIsDroppedWhenFoldingWouldExceedTheBudget` 锁定预算分支。
-> 折叠后的真机显示仍待用户复测（重装并重启健康进程后设备锁屏）。
+> 折叠后的真机显示已由用户复测确认（2026-12-27 11:05：「现在可以了」）。
+> 至此弦月窗问题闭环：`param_island` → `capsuleTitle`（主副折叠，20 字预算内）。
+> `0.80.0` 之后的这批未发布改动 = HTML 清洗 + 外卖归类 DELIVERY + 胶囊来源/折叠 + 外卖实况测试。
 
 ---
 
