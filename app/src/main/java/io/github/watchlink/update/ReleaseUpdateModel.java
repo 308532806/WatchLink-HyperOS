@@ -26,6 +26,25 @@ public final class ReleaseUpdateModel {
             "https://api.github.com/repos/" + GITHUB_OWNER + "/" + GITHUB_REPO + "/releases/latest";
     public static final String LATEST_WEB_JSON_URL = REPO_URL + "/releases/latest";
 
+    /**
+     * SHA-256 of the certificate that signs every official GitHub Release APK (release.jks,
+     * alias nerdcontrol). The in-app updater pins it: a downloaded archive must carry this signer,
+     * and so must the installed app for an in-place update to be possible at all. Debug builds are
+     * signed with the Android debug key and therefore can never be updated in place to an official
+     * release; trying used to re-download the whole APK once per CDN candidate.
+     */
+    public static final String OFFICIAL_SIGNER_SHA256 =
+            "dfb9422f8449ba9f0e665fabf06ba6f742e4ce8bea4b6f3a257b85ba39333b47";
+
+    public static final String DEBUG_BUILD_UPDATE_MESSAGE =
+            "当前安装的是调试签名版本，无法通过应用内更新覆盖正式版。请先导出配置备份，再卸载调试版并从 GitHub Releases 安装正式版。";
+
+    public static final String NON_OFFICIAL_INSTALL_MESSAGE =
+            "安装包签名与当前安装版本不一致：当前版本不是官方正式签名（可能是调试版或自签名版），无法应用内覆盖安装。请先备份配置，再卸载后从 GitHub Releases 安装正式版。";
+
+    public static final String UNOFFICIAL_ARCHIVE_MESSAGE =
+            "下载到的安装包不是官方发布签名，已拒绝安装。";
+
     private static final String ALLOWED_DOWNLOAD_PREFIX = REPO_URL + "/releases/download/";
     private static final String ALLOWED_RELEASE_TAG_PREFIX = REPO_URL + "/releases/tag/";
     private static final Pattern VERSION_TOKEN = Pattern.compile("(\\d+(?:\\.\\d+)+)(?:-([A-Za-z0-9._-]+))?");

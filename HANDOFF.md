@@ -525,6 +525,35 @@ HyperOS 分支（`installHyperOsClock`）只装了闹钟桥，**从未创建计�
 `15:48:48.307 CREATE / 15:48:54.311 UPDATE / 15:49:02.308 CLOSE` 均送达。
 32 字上限的截断行为由 JVM 单测锁定；**真实超过 32 字的系统消息在手表上被截短的实际观感、以及 27 字长句滚动效果未由我目视确认**。
 
+### 3.19 应用内更新「下完不装、反复下载」——调试签名版无法覆盖正式版
+
+**症状**（用户反馈，v0.82.0 发布后）：检查更新 → 下载完成后没有弹出系统安装器，反而一次次从头下载。
+
+**根因**：开发期间我们用 `adb install -r app-debug.apk` 装的调试包是 **Android debug 签名**（证书 SHA-256
+`be6036…`），而 GitHub Release 资产由 CI 用 `release.jks` 签的**正式签名**（`dfb942…`）。
+`AppUpdater.downloadReleaseApk` 下载完整包并做完 SHA/签名校验后，`verifyDownloadedApkSignature` 发现
+安装包签名与已安装版本不同，抛 `IOException("安装包签名与当前版本不一致")`。但外层 `for (candidate : candidates)`
+把这个异常当普通节点失败吞掉，删掉 `.part` 后换下一个节点**重新下载整包**；候选是 5 个 CDN + GitHub 直连共 **6 个**，
+于是整包下 6 遍，最后才 ERROR。任何调试版/自签名版都不可能应用内覆盖官方正式版（Android 签名校验本身也禁止），
+设备上后来变成 release 签名的 0.82.0 是手动装的正式 APK，不是更新器装的。正式版用户（安装签名=官方签名）不受影响。
+
+**修复**：
+
+- `ReleaseUpdateModel` 新增 `OFFICIAL_SIGNER_SHA256 = dfb942…`（官方 release 证书指纹）、
+  `DEBUG_BUILD_UPDATE_MESSAGE`、`NON_OFFICIAL_INSTALL_MESSAGE`、`UNOFFICIAL_ARCHIVE_MESSAGE`。
+- `AppUpdater`：
+  - 新增 `NonRetryableUpdateException`；候选循环单独捕获它并**立即抛出**，不再换节点重下。
+  - `verifyDownloadedApkSignature` 两级判定：先要求下载包签名包含官方指纹（否则视为可疑镜像，可重试下一节点）；
+    再要求已安装版本也包含官方指纹——不满足说明当前是调试/自签名安装，下载的是真官方包也装不上，
+    抛 `NonRetryableUpdateException(NON_OFFICIAL_INSTALL_MESSAGE)`，一次下载后立即给出可操作提示。
+- `WatchLinkController.downloadAndInstallUpdate`：`BuildConfig.DEBUG` 时在开始下载前直接置
+  `AppUpdateStatus.ERROR` + 提示（先导出备份、卸载调试版、从 Releases 安装正式版），完全避免空下载。
+- 测试：`ReleaseContractTest.updaterPinsTheOfficialReleaseSignerAndExplainsSignatureSkips` 锁定指纹与文案；
+  全量 **643 tests / 0 failures**。
+
+**注意**：官方正式版（release 签名）的应用内更新路径逻辑不变；固定指纹只接受本仓库官方证书签的 APK。
+以后若轮换发布密钥，必须同步更新 `OFFICIAL_SIGNER_SHA256`。
+
 ---
 
 ## 4. 关键设计决策
@@ -661,7 +690,7 @@ $env:ANDROID_HOME="$env:LOCALAPPDATA\Android\Sdk"
 $env:ANDROID_SDK_ROOT=$env:ANDROID_HOME
 $env:JAVA_TOOL_OPTIONS="-Duser.language=en -Duser.country=US"   # 让 javac 输出英文错误
 
-.\gradlew.bat test                      # 642 个单测
+.\gradlew.bat test                      # 643 个单测
 .\gradlew.bat assembleDebug
 .\gradlew.bat assembleRelease           # 需 keystore.properties 或环境变量
 

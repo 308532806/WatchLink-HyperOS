@@ -1816,6 +1816,16 @@ internal object WatchLinkController {
                 return
             }
         }
+        if (BuildConfig.DEBUG) {
+            // Official release APKs are signed with the release key; a debug-signed install can
+            // never be replaced in place by them. Stop before downloading anything.
+            val message = ReleaseUpdateModel.DEBUG_BUILD_UPDATE_MESSAGE
+            ui = ui.copy(
+                appUpdate = current.copy(status = AppUpdateStatus.ERROR, errorMessage = message),
+                message = message,
+            )
+            return
+        }
         val release = current.release ?: return
         if (release.apkUrl().isNullOrBlank()) {
             openReleasePage(activity)

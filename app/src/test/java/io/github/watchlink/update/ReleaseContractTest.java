@@ -48,6 +48,17 @@ public class ReleaseContractTest {
                 ReleaseUpdateModel.parseSha256ForFile(sums, "HyperWatchLink-1.2.3.apk"));
     }
 
+    @Test public void updaterPinsTheOfficialReleaseSignerAndExplainsSignatureSkips() {
+        assertEquals("dfb9422f8449ba9f0e665fabf06ba6f742e4ce8bea4b6f3a257b85ba39333b47",
+                ReleaseUpdateModel.OFFICIAL_SIGNER_SHA256);
+        assertTrue(ReleaseUpdateModel.OFFICIAL_SIGNER_SHA256.matches("[0-9a-f]{64}"));
+        // Debug builds cannot be updated in place; the message must say what to do instead.
+        assertTrue(ReleaseUpdateModel.DEBUG_BUILD_UPDATE_MESSAGE.contains("调试"));
+        assertTrue(ReleaseUpdateModel.DEBUG_BUILD_UPDATE_MESSAGE.contains("GitHub Releases"));
+        assertTrue(ReleaseUpdateModel.NON_OFFICIAL_INSTALL_MESSAGE.contains("签名"));
+        assertTrue(ReleaseUpdateModel.UNOFFICIAL_ARCHIVE_MESSAGE.contains("官方"));
+    }
+
     /** A tag carrying a leading v must still be recognised as newer than the running version. */
     @Test public void taggedReleasesAreRecognisedAsNewer() {
         assertTrue(ReleaseUpdateModel.isNewer("1.2.3", "1.2.2"));

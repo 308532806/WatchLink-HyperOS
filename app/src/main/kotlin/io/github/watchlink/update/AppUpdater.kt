@@ -38,6 +38,13 @@ internal object AppUpdater {
     private const val PROGRESS_INTERVAL_MS = 120L
     private const val APK_MIME = "application/vnd.android.package-archive"
 
+    /**
+     * A verification result that no other mirror can fix (notably: the installed app is not
+     * signed with the official release key, so no official APK can be installed over it in place).
+     * Never retry the candidate loop for this — each retry downloads the whole APK again.
+     */
+    private class NonRetryableUpdateException(message: String) : IOException(message)
+
     sealed interface CheckOutcome {
         data class UpdateAvailable(val release: ReleaseUpdateModel.ReleaseInfo) : CheckOutcome
         data class UpToDate(val latest: ReleaseUpdateModel.ReleaseInfo) : CheckOutcome
@@ -184,6 +191,11 @@ internal object AppUpdater {
                 }
                 return finalFile
             } catch (e: CancellationException) {
+                partFile.delete()
+                throw e
+            } catch (e: NonRetryableUpdateException) {
+                // Signature/packaging failure is deterministic for every mirror; stop instead of
+                // downloading the same APK again from each remaining candidate.
                 partFile.delete()
                 throw e
             } catch (e: Exception) {
@@ -362,10 +374,22 @@ internal object AppUpdater {
         }
         val installedInfo = readInstalledPackageInfo(pm, context.packageName)
             ?: throw IOException("无法读取当前应用签名")
-        val installedDigests = extractSigningDigests(installedInfo)
         val archiveDigests = extractSigningDigests(archiveInfo)
-        if (installedDigests.isEmpty() || archiveDigests.isEmpty() || installedDigests != archiveDigests) {
-            throw IOException("安装包签名与当前版本不一致")
+        // Pin the release certificate first: a mirror returning an APK signed by anyone else is
+        // rejected as a (retryable) bad mirror. The genuine official archive always carries it.
+        if (archiveDigests.isEmpty()
+            || !archiveDigests.contains(ReleaseUpdateModel.OFFICIAL_SIGNER_SHA256)
+        ) {
+            throw IOException(ReleaseUpdateModel.UNOFFICIAL_ARCHIVE_MESSAGE)
+        }
+        val installedDigests = extractSigningDigests(installedInfo)
+        if (installedDigests.isEmpty()
+            || !installedDigests.contains(ReleaseUpdateModel.OFFICIAL_SIGNER_SHA256)
+        ) {
+            // The downloaded APK is the genuine official build, yet this installation has a
+            // different signer (debug build or a self-signed build). Android cannot replace it in
+            // place, and every CDN would hand us the same official APK. Fail fast with advice.
+            throw NonRetryableUpdateException(ReleaseUpdateModel.NON_OFFICIAL_INSTALL_MESSAGE)
         }
     }
 
