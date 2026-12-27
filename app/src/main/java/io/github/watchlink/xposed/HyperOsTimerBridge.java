@@ -18,7 +18,9 @@ import io.github.watchlink.live.LiveWindowWire;
 import io.github.watchlink.timer.Countdown;
 import io.github.watchlink.timer.HyperOsTimerState;
 import io.github.watchlink.timer.TimerCards;
+import io.github.watchlink.timer.TimerRing;
 import io.github.watchlink.validation.DailyAlarmWire;
+import io.github.watchlink.validation.HuaweiReminderService;
 import java.lang.reflect.Method;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -42,6 +44,11 @@ import java.util.List;
 final class HyperOsTimerBridge {
     private static final String TOKEN_PREFS = BuildConfig.APPLICATION_ID + ".hyperos_timer_v1";
     private static final String KEY_TOKEN = "run_token";
+    /** Xiaomi Clock's AlarmService ring action for a finished countdown (TimerDao.TIMER_ALERT_ACTION). */
+    private static final String TIMER_ALERT_ACTION = "com.android.deskclock.TIMER_ALERT";
+    /** AlarmService class + native stop; both public, unobfuscated in Xiaomi Clock 18.28.0. */
+    private static final String ALARM_SERVICE = "com.android.deskclock.alarm.alert.AlarmService";
+    private static final String ALARM_HELPER = "com.android.deskclock.util.AlarmHelper";
 
     private final Context app;
     private final HostSettings settings;
@@ -56,8 +63,15 @@ final class HyperOsTimerBridge {
     private boolean receiverRegistered;
     private volatile boolean closed;
     private volatile boolean enabled;
+    /** 倒计时总开关（实况窗可单独关闭，强提醒只看这个）。Worker-confined apart from reads. */
+    private volatile boolean alertEnabled;
     private volatile long earliest = Long.MAX_VALUE;
     private long sessionToken;
+
+    // Ringing (worker-confined). ring is the live watch reminder; nativeDismiss is AlarmHelper.dismissTimer.
+    private volatile TimerRing ring;
+    private boolean ringActionTaken;
+    private Method nativeDismiss;
 
     HyperOsTimerBridge(Context app, HostSettings settings) {
         this.app = app;
@@ -85,19 +99,28 @@ final class HyperOsTimerBridge {
         }
     };
 
-    /** Health restart: replay the current card so the watch gets it back. */
-    private final BroadcastReceiver healthReadyReceiver = new BroadcastReceiver() {
+    /** Health restarts replay the live card; watch presses come back as STATUS. Both on the worker. */
+    private final BroadcastReceiver healthReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
-            if (closed || !enabled || intent == null) return;
+            if (closed || intent == null) return;
             if (!TargetProfile.CLOCK.ownsPackage(intent.getPackage()) || intent.getComponent() != null) return;
             if ((intent.getFlags() & Intent.FLAG_RECEIVER_REGISTERED_ONLY) == 0) return;
             if (!SenderVerifier.verifyReminderSender(app, TargetProfile.HEALTH,
                     getSentFromUid(), getSentFromPackage())) return;
-            if (DailyAlarmWire.HEALTH_READY.equals(intent.getAction())) refresh(true);
+            String action = intent.getAction();
+            if (DailyAlarmWire.HEALTH_READY.equals(action)) {
+                if (!alertEnabled) return;
+                if (enabled) refresh(true);
+                if (ring != null && DailyAlarmWire.inWindow(ring.wall(), ring.elapsed(), DailyAlarmWire.MAX_WINDOW)) {
+                    openRing();
+                }
+            } else if (DailyAlarmWire.STATUS.equals(action)) {
+                handleWatchAction(intent);
+            }
         }
     };
 
-    boolean install() {
+    boolean install(AlarmObserverInstaller installer) {
         SharedPreferences prefs = openClockPreferences(app);
         if (prefs == null) {
             ProbeLog.info("HYPEROS_TIMER_UNAVAILABLE");
@@ -110,9 +133,11 @@ final class HyperOsTimerBridge {
         worker = new Handler(thread.getLooper());
         clockPrefs.registerOnSharedPreferenceChangeListener(prefListener);
         listenerRegistered = true;
+        installAlertHooks(installer);
         try {
-            app.registerReceiver(healthReadyReceiver, new IntentFilter(DailyAlarmWire.HEALTH_READY),
-                    null, worker, Context.RECEIVER_EXPORTED);
+            IntentFilter filter = new IntentFilter(DailyAlarmWire.HEALTH_READY);
+            filter.addAction(DailyAlarmWire.STATUS);
+            app.registerReceiver(healthReceiver, filter, null, worker, Context.RECEIVER_EXPORTED);
             receiverRegistered = true;
         } catch (RuntimeException ignored) {
             /* Replay is a nicety; prefs changes still drive the card. */
@@ -121,6 +146,40 @@ final class HyperOsTimerBridge {
         ProbeLog.info("HYPEROS_TIMER_READY");
         worker.post(this::configure);
         return true;
+    }
+
+    /**
+     * Ringing lifecycle. Xiaomi Clock 18.28.0 plays a finished countdown through
+     * {@code AlarmService.onStartCommand} with action {@code com.android.deskclock.TIMER_ALERT}
+     * (logged as "coming timer" → TimerPlaybackDelegate), and stops through the public static
+     * {@code AlarmHelper.dismissTimer(Context)}. timestate is already back to 0 by the time it
+     * rings, so prefs cannot tell us ringing started or ended — these two hooks can.
+     */
+    private void installAlertHooks(AlarmObserverInstaller installer) {
+        try {
+            Class<?> helper = installer.target(ALARM_HELPER);
+            Method dismiss = installer.staticMethod(helper, "dismissTimer", void.class, Context.class);
+            nativeDismiss = dismiss;
+            installer.observe("timer.hyperos.ring_end", dismiss, (chain, result) -> {
+                Handler handler = worker;
+                if (handler != null) handler.post(() -> finishRing("PHONE_DISMISSED"));
+            });
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+            ProbeLog.failure("HYPEROS_TIMER_ALERT_UNAVAILABLE", unavailable);
+        }
+        try {
+            Class<?> service = installer.target(ALARM_SERVICE);
+            Method onStart = installer.method(service, "onStartCommand", int.class, false,
+                    Intent.class, int.class, int.class);
+            installer.observe("timer.hyperos.ring_start", onStart, (chain, result) -> {
+                Intent intent = (Intent) chain.getArg(0);
+                if (intent == null || !TIMER_ALERT_ACTION.equals(intent.getAction())) return;
+                Handler handler = worker;
+                if (handler != null) handler.post(this::onRingStarted);
+            });
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+            ProbeLog.failure("HYPEROS_TIMER_ALERT_UNAVAILABLE", unavailable);
+        }
     }
 
     /**
@@ -146,10 +205,85 @@ final class HyperOsTimerBridge {
         }
     }
 
+    private final Runnable ringTimeout = () -> finishRing("TIMEOUT");
+
+    /** AlarmService started a TIMER_ALERT ring (worker). Alert the watch through Health. */
+    private void onRingStarted() {
+        if (closed || !alertEnabled || ring != null) return;
+        long wall = System.currentTimeMillis();
+        long elapsed = SystemClock.elapsedRealtime();
+        ring = TimerRing.start(HyperOsTimerState.TIMER_ID, elapsed, wall, elapsed);
+        ringActionTaken = false;
+        ProbeLog.info("HYPEROS_TIMER_RING");
+        openRing();
+        worker.removeCallbacks(ringTimeout);
+        worker.postDelayed(ringTimeout, DailyAlarmWire.MAX_WINDOW);
+    }
+
+    private void openRing() {
+        TimerRing event = ring;
+        if (closed || event == null) return;
+        int snooze = 0; // Xiaomi restart not verified: no snooze button on the watch.
+        Intent open = message(DailyAlarmWire.OPEN, event)
+                .putExtra("at", event.wall())
+                .putExtra("elapsed", event.elapsed())
+                .putExtra("title", "倒计时")
+                .putExtra("snoozeMinutes", snooze)
+                .putExtra("openIdentifier",
+                        HuaweiReminderService.dailyIdentifier(event.run(), event.reminder(), snooze / 5));
+        try { DailyAlarmWire.send(app, open); }
+        catch (RuntimeException unavailable) { ProbeLog.failure("HYPEROS_TIMER_ALERT_UNAVAILABLE", unavailable); }
+    }
+
+    private static Intent message(String action, TimerRing event) {
+        return DailyAlarmWire.route(action, TargetProfile.HEALTH.packageName)
+                .putExtra(TimerRing.TYPE_EXTRA, TimerRing.TYPE)
+                .putExtra("run", event.run())
+                .putExtra("reminder", event.reminder());
+    }
+
+    /** Watch answer: DISMISS stops the Xiaomi ring through AlarmHelper.dismissTimer. */
+    private void handleWatchAction(Intent intent) {
+        TimerRing event = ring;
+        Method dismiss = nativeDismiss;
+        if (closed || !alertEnabled || event == null || ringActionTaken || dismiss == null) return;
+        String kind = intent.getStringExtra("kind");
+        if (!"DISMISS".equals(kind)) return; // No snooze offered (snoozeMinutes = 0).
+        if (!event.accepts(intent.getStringExtra(TimerRing.TYPE_EXTRA), intent.getStringExtra("run"),
+                intent.getIntExtra("reminder", 0), intent.getLongExtra("at", 0),
+                intent.getLongExtra("elapsed", -1), System.currentTimeMillis(), SystemClock.elapsedRealtime())) return;
+        ringActionTaken = true;
+        try {
+            dismiss.invoke(null, app);
+            ProbeLog.info("HYPEROS_TIMER_ACTION kind=DISMISS");
+        } catch (ReflectiveOperationException | RuntimeException error) {
+            ringActionTaken = false;
+            ProbeLog.failure("HYPEROS_TIMER_ALERT_UNAVAILABLE", error);
+            return;
+        }
+        finishRing("WATCH_DISMISS");
+    }
+
+    /** Ring finished (phone dismissed, watch dismissed, timeout, disabled or module closed). */
+    private void finishRing(String reason) {
+        TimerRing event = ring;
+        if (event == null) return;
+        ring = null;
+        if (worker != null) worker.removeCallbacks(ringTimeout);
+        try {
+            DailyAlarmWire.send(app, message(DailyAlarmWire.END, event).putExtra("closeWatch", true));
+        } catch (RuntimeException unavailable) {
+            ProbeLog.failure("HYPEROS_TIMER_ALERT_UNAVAILABLE", unavailable);
+        }
+        ProbeLog.info("HYPEROS_TIMER_RING_END reason=" + reason);
+    }
+
     private void configure() {
         if (closed) return;
-        boolean live = settings.isTimerEnabled() && settings.isTimerLiveWindowEnabled()
-                && SenderVerifier.trustedReminderTarget(app, TargetProfile.HEALTH);
+        boolean armed = settings.isTimerEnabled() && SenderVerifier.trustedReminderTarget(app, TargetProfile.HEALTH);
+        alertEnabled = armed;
+        if (!armed && ring != null) finishRing("DISABLED");
+        boolean live = armed && settings.isTimerLiveWindowEnabled();
         enabled = live;
         if (live) refresh(false);
         else clearCards();
@@ -245,7 +379,7 @@ final class HyperOsTimerBridge {
     /** True while a countdown is about to finish; mirrors the ColorOS bridge's contract. */
     boolean busy() {
         long due = earliest;
-        return !closed && due != Long.MAX_VALUE && due - SystemClock.elapsedRealtime() <= 15_000;
+        return !closed && (ring != null || (due != Long.MAX_VALUE && due - SystemClock.elapsedRealtime() <= 15_000));
     }
 
     void close() {
@@ -257,12 +391,12 @@ final class HyperOsTimerBridge {
             listenerRegistered = false;
         }
         if (receiverRegistered) {
-            try { app.unregisterReceiver(healthReadyReceiver); } catch (RuntimeException ignored) {}
+            try { app.unregisterReceiver(healthReceiver); } catch (RuntimeException ignored) {}
             receiverRegistered = false;
         }
         Handler handler = worker;
         if (handler != null) handler.post(() -> {
-            try { clearCards(); } finally { thread.quitSafely(); }
+            try { finishRing("CLOSED"); clearCards(); } finally { thread.quitSafely(); }
         });
     }
 }

@@ -135,6 +135,16 @@ adb pull <path> .apk-analysis/deskclock.apk
   刷新（RUNNING 每 1000ms），文案 `剩 mm:ss · 预计 HH:mm 结束`、capsuleTitle `倒计时 · 剩 mm:ss`（弦月窗逐秒跳）。
 - **胶囊/弦月窗只显示 `capsuleTitle`**（单行）：计时卡片的 capsuleTitle 要写有用信息
   （如「倒计时 · 剩 00:45」「倒计时 · 已暂停」），不能只写「倒计时」。
+- **HyperOS 倒计时到点强提醒**：到点 `timestate` 直接回 0，prefs 判断不了响铃。Hook
+  `com.android.deskclock.alarm.alert.AlarmService.onStartCommand`（public；action `com.android.deskclock.TIMER_ALERT`）
+  作为响铃开始；Hook public static `com.android.deskclock.util.AlarmHelper.dismissTimer(Context)` 作为响铃结束
+  （通知栏/语音助手/手表停止都走它；`am broadcast -a action.timer_dismiss -p com.android.deskclock` 可触发）。
+  开始 → `DailyAlarmWire.OPEN`：`TimerRing.TYPE_EXTRA="TIMER"`、`run`(UUID)、`reminder`(0x3xxxxxxx)、`at`、`elapsed`、
+  `title="倒计时"`、`snoozeMinutes=0`、`openIdentifier=HuaweiReminderService.dailyIdentifier(run,reminder,0)`；
+  手表 `STATUS kind=DISMISS` → 反射 `dismissTimer.invoke(null, app)` → END(closeWatch=true)。小米的 snooze/restart
+  未移植 → 固定 snoozeMinutes=0、忽略 SNOOZE。日志：`HYPEROS_TIMER_RING`、`HYPEROS_TIMER_ACTION kind=DISMISS`、
+  `HYPEROS_TIMER_RING_END reason=PHONE_DISMISSED|WATCH_DISMISS|TIMEOUT|DISABLED|CLOSED`、
+  `DAILY_HEALTH_OUTBOUND`（到点）/`DAILY_HEALTH_CLOSE_OUTBOUND`（停铃）。
 - 电量：`DeviceBatteryInfo` 路径，事件 `HEALTH_WATCH_BATTERY_QUERY_SENT` / `HEALTH_WATCH_BATTERY_UPDATED`。
 - **实况文本先剥 HTML，再按字符预算截断**：有的应用（淘宝外卖实测）把 `Html.toHtml()` 输出塞进
   `miui.focus.param`，形如 `<font color="#FF5500">…</font>`。`sanitizeText` 只合并空白+截断，

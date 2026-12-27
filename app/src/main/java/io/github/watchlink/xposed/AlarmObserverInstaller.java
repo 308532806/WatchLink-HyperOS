@@ -273,7 +273,7 @@ final class AlarmObserverInstaller {
         delivery.register();
         try {
             HyperOsTimerBridge timer = new HyperOsTimerBridge(hostContext, settings);
-            if (timer.install()) hyperOsTimer = timer;
+            if (timer.install(this)) hyperOsTimer = timer;
             else timer.close();
         } catch (RuntimeException | LinkageError unavailable) {
             // The countdown live window is additive; never let it break alarm mirroring.

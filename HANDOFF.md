@@ -381,9 +381,8 @@ HyperOS 分支（`installHyperOsClock`）只装了闹钟桥，**从未创建计�
 14:18:51.919 HEALTH_LIVE_DISPATCH ... CLOSE ... START_SERVICE
 ```
 
-**未做/边界**：只在倒计时进行(运行/暂停)期间显示实况窗；到点响铃（STATE_TIME_OFF）没有做手表强提醒转发
-（ColorOS 的 `ClockCountdownBridge` 有铃声转发/延后/重启那套，HyperOS 未移植）。暂停/恢复依赖小米写 prefs 的
-实测行为（pause 写 timerremained；resume 应重算 endtime）——暂停态单测已覆盖转换逻辑，真机暂停未单独点验。
+**边界**：暂停/恢复依赖小米写 prefs 的实测行为（pause 写 timerremained；resume 应重算 endtime）——暂停态单测已覆盖
+转换逻辑，真机暂停未单独点验。到点响铃的手表强提醒已实现（见下「到点提示」）。
 
 **补充：进度不实时（用户反馈）→ 逐秒刷新模式**
 
@@ -401,8 +400,68 @@ HyperOS 分支（`installHyperOsClock`）只装了闹钟桥，**从未创建计�
 
 测试：`tickingModeRefreshesEverySecondWhileRunning`（+999ms 无更新、+1000ms UPDATE 文案 01:29、+2000ms 进度 26、
 到截止点 CLOSE）、`tickingModeShowsHoursWhenNeeded`；旧 `TimerCardsTest` 仍验证 ColorOS 低频 cadence 未变。
-全量 **638 tests / 0 failures**。真机已重装并重启时钟/健康（`HYPEROS_TIMER_READY` 可见），但设备锁屏，
-逐秒 UPDATE 的实机日志与手表观感待用户解锁复测（预期每 ~1s 一条 `HYPEROS_TIMER_CARD op=UPDATE`）。
+全量 **638 tests / 0 failures**。真机已重装并重启时钟/健康（`HYPEROS_TIMER_READY` 可见）。
+
+**真机复测（用户确认）**：手表上进度条与显示逐秒更新。日志实测 20 秒预设：
+`CREATE 15:02:03.556` → 每秒一条 `HYPEROS_TIMER_CARD op=UPDATE`（15:02:04.557、05.560、06.562…）
+→ `CLOSE 15:02:23.479`，健康侧对应 `HEALTH_LIVE_DISPATCH … START_SERVICE`。
+
+### 3.17 倒计时到点：手表强提醒（复用 DailyAlarmWire / TimerRing 通道）
+
+用户问「倒计时结束时手表上是否应该有提示」——第一版只发了实况卡 CLOSE，没有提示。现已实现：
+
+**取证（小米时钟 18.28.0，真机 + 反汇编）**：
+
+- 到点后 `timestate` 直接回到 `0`（不是稳定的 3），所以 prefs 判断不了「正在响铃」；但到点瞬间系统日志：
+  `AlarmManager MSG_REPORT_ACTIVE statsTag=*walarm*:com.android.deskclock.TIMER_ALERT`
+  → `ActivityManager Background started FGS … cmp=com.android.deskclock/.alarm.alert.AlarmService`
+  → `DC:AlarmService: action: com.android.deskclock.TIMER_ALERT / coming timer / start AlarmService#play`
+  → `DC:TimerPlaybackDelegate: Play ringtone via TimerPlaybackDelegate.`（手机真的在响）。
+- 停铃：`com.android.deskclock.util.AlarmHelper.dismissTimer(Context)` 是 **public static void**；
+  语音助手/通知栏停止都走它（`am broadcast -a action.timer_dismiss -p com.android.deskclock` 实测会触发
+  `DC:AlarmHelper: sendBroadcast com.android.deskclock.ALERT_UI_DISMISS` → AlarmService onDestroy → 停铃）。
+- 另有 `action.timer_continue` 等给 TimerService$1 动态广播接收器；`TimerService.pauseTimer` 写 timerremained。
+
+**实现（`HyperOsTimerBridge` 内）**：
+
+- 用 `installer.observe` 挂两个 after-hook（都走既有 Hook 生命周期，不用另建 Xposed 入口）：
+  - `timer.hyperos.ring_start`：`AlarmService.onStartCommand(Intent,int,int)`（public，`Intent.class,int.class,int.class`），
+    `intent.getAction() == "com.android.deskclock.TIMER_ALERT"` → `worker.post(onRingStarted)`。
+  - `timer.hyperos.ring_end`：`AlarmHelper.dismissTimer(Context)` → `worker.post(finishRing("PHONE_DISMISSED"))`。
+  - 反射持有同一个 `dismissTimer` Method 作 `nativeDismiss`；解析失败记 `HYPEROS_TIMER_ALERT_UNAVAILABLE`（已加白名单）。
+- `onRingStarted`：若 `alertEnabled`（仅 `countdown_enabled` 总开关 + SenderVerifier，**不要求开启实况窗**）
+  → `TimerRing.start(1, elapsed, wall, elapsed)` 生成 UUID run + reminder（0x3xxxxxxx）→
+  `DailyAlarmWire.OPEN` 给 HEALTH：`TimerRing.TYPE_EXTRA="reminderKind"="TIMER"`、`run`、`reminder`、`at`、`elapsed`、
+  `title="倒计时"`、`snoozeMinutes=0`、`openIdentifier=HuaweiReminderService.dailyIdentifier(run, reminder, 0)`。
+  设置 `ring`、`ringActionTaken=false`，`worker.postDelayed(ringTimeout, MAX_WINDOW=10min)` 兜底 END。
+  重复的 TIMER_ALERT 启动在 `ring != null` 时忽略。
+- 手表回传：注册 `DailyAlarmWire.STATUS`（同一 receiver，同样 SenderVerifier + registered-only 校验）。
+  `kind=="DISMISS"` 且 `ring.event.accepts(type,run,reminder,at,seen,now,monotonic)` → `nativeDismiss.invoke(null, app)`
+  → `HYPEROS_TIMER_ACTION kind=DISMISS` → `finishRing("WATCH_DISMISS")`。`snoozeMinutes=0`，**不提供延后**
+  （SNOOZE 忽略；ColorOS 的重新计时/延后需 restartVerified，小米未移植）。
+- `finishRing(reason)`：清 `ring`、取消 timeout、发 `DailyAlarmWire.END`（同 run/reminder/type + `closeWatch=true`）
+  → `HYPEROS_TIMER_RING_END reason=…`。触发原因：`PHONE_DISMISSED`（hook）、`WATCH_DISMISS`、`TIMEOUT`、
+  `DISABLED`（关总开关）、`CLOSED`（模块关闭）。
+- `HEALTH_READY` 重放：实况卡仍 replay；若 `ring != null` 且在 `MAX_WINDOW` 内 → 重新 `openRing()`。
+- `busy()` 在 `ring != null` 时也返回 true。
+
+**真机验证**（20 秒预设；日志）：
+
+```
+15:18:15.072 HYPEROS_TIMER_CARD op=CLOSE
+15:18:15.093 HYPEROS_TIMER_RING
+15:18:15.101 DAILY_HEALTH_SENT source=CLOCK
+15:18:15.106 DAILY_HEALTH_SERVICE_RECEIVED source=CLOCK
+15:18:15.110 DAILY_HEALTH_OUTBOUND source=CLOCK
+（从手机端停止）15:18:27.828 HYPEROS_TIMER_RING_END reason=PHONE_DISMISSED
+15:18:27.837 DAILY_HEALTH_CLOSE_OUTBOUND source=CLOCK
+DC:AlarmHelper: sendBroadcast com.android.deskclock.ALERT_UI_DISMISS → AlarmService onDestroy → stop done
+```
+
+**未验证/边界**：强提醒已交给华为健康（`DAILY_HEALTH_OUTBOUND`）且手机停铃会发 `DAILY_HEALTH_CLOSE_OUTBOUND`；
+但手表端实际是否震动/响铃及「在手表点关闭能停掉手机铃声」需用户佩戴实测（`WATCH_DISMISS` 分支代码路径与
+ColorOS 相同，`nativeDismiss.invoke` 未经真机手表点击验证）。到点后手机/手表任一方停止都会发 END；若响铃经
+非 `dismissTimer` 的路径结束（如异常中断），`ring` 可能保留到 10 分钟超时兜底。**不提供延后/重新计时**。
 
 ---
 

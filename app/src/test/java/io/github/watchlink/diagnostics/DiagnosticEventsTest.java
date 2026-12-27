@@ -26,7 +26,9 @@ public final class DiagnosticEventsTest {
     }
 
     @Test public void hyperOsTimerEventsAreExportable() {
-        for (String event : new String[]{"HYPEROS_TIMER_READY", "HYPEROS_TIMER_UNAVAILABLE", "HYPEROS_TIMER_CARD"}) {
+        for (String event : new String[]{"HYPEROS_TIMER_READY", "HYPEROS_TIMER_UNAVAILABLE", "HYPEROS_TIMER_CARD",
+                "HYPEROS_TIMER_RING", "HYPEROS_TIMER_RING_END", "HYPEROS_TIMER_ACTION",
+                "HYPEROS_TIMER_ALERT_UNAVAILABLE"}) {
             assertEquals(event, DiagnosticEvents.event(event));
         }
     }
