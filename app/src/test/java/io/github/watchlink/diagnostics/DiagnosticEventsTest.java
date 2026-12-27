@@ -25,6 +25,12 @@ public final class DiagnosticEventsTest {
         }
     }
 
+    @Test public void hyperOsTimerEventsAreExportable() {
+        for (String event : new String[]{"HYPEROS_TIMER_READY", "HYPEROS_TIMER_UNAVAILABLE", "HYPEROS_TIMER_CARD"}) {
+            assertEquals(event, DiagnosticEvents.event(event));
+        }
+    }
+
     @Test public void widgetEventsAreExportable() {
         for (String event : new String[]{"WIDGET_BATTERY_REFRESHED", "WIDGET_BATTERY_UNREACHABLE"}) {
             assertEquals(event, DiagnosticEvents.event(event));

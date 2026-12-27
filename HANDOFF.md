@@ -43,7 +43,7 @@
 | 免打扰时静默推送 | ✅ 已实现 | `PhoneModeObserver` |
 | 充电/电量双向提醒 | ✅ 已实现（无充电上限） | `HealthBatteryAlertBridge` |
 | 入睡联动 | ✅ 已实现 | 华为侧回调 |
-| 倒计时实况窗 | ⚠️ 仅符号可用时 | `ClockCountdownBridge` |
+| 倒计时实况窗 | ✅ HyperOS 已实现（真机 CREATE/UPDATE/CLOSE 全部送达） | HyperOS: `HyperOsTimerBridge`；ColorOS: `ClockCountdownBridge` |
 | 日历强提醒 | ❌ 不可用 | 解析器锚定 ColorOS 类名 |
 | Wi-Fi 自动同步 | ❌ 不可用 | 唤醒接收器是 ColorOS 专有类 |
 | 游戏前台静默 | ❌ 不可用 | HyperOS 无可读系统状态 |
@@ -323,6 +323,87 @@ scale = min(maxWidth / inkWidth, maxHeight / inkHeight)
 > 至此弦月窗问题闭环：`param_island` → `capsuleTitle`（主副折叠，20 字预算内）。
 > `0.80.0` 之后的这批未发布改动 = HTML 清洗 + 外卖归类 DELIVERY + 胶囊来源/折叠 + 外卖实况测试。
 
+### 3.16 HyperOS 倒计时：数据不在 Provider 里，而在一份设备保护 SharedPreferences
+
+**症状**（用户反馈）：手机时钟倒计时进行时，手表实况窗不显示任何东西。
+
+**根因**：ColorOS 的 `ClockCountdownBridge` 整个不适用于小米时钟——它要求
+`com.oplus.alarmclock.timer.TimerFloatingViewService` 等符号（`ClockTimerSymbolResolver` 在 HyperOS 返回 null），
+并且读 `content://com.coloros.alarmclock.alarmclock/timer_schedule`。`AlarmObserverInstaller` 的
+HyperOS 分支（`installHyperOsClock`）只装了闹钟桥，**从未创建计时桥**。
+另外 `TimerCards` 把包名写死 `com.coloros.alarmclock`，而 `LiveWindowWire.fromIntent` 校验
+`TargetProfile.CLOCK.packageName.equals(pkg)`（HyperOS=com.android.deskclock），关闭卡片也曾用错包名。
+
+**取证（反编译小米时钟 18.28.0，`com.android.deskclock` 未混淆）**：
+
+- `TimerDao.queryTimer(Context)` 并不走 ContentProvider：直接读
+  `FBEUtil.getDefaultSharedPreferences(ctx)` 的四个 key，组成 `MatrixCursor`：
+  `timestate`(int) / `endtime`(long) / `duration`(long) / `timerremained`(long)。
+- `FBEUtil.getDefaultSharedPreferences` = `PreferenceManager.getDefaultSharedPreferences(createDeviceProtectedStorageContext(ctx))`
+  → 文件 `/data/user_de/0/com.android.deskclock/shared_prefs/com.android.deskclock_preferences.xml`。
+- `saveTimer` 写入上述 4 个 key + `timer_type`/`alert_mute`/`KeepScreen` 等；`TimerService.pauseTimer`
+  证实：暂停时先算 `remain = timer.getTime() - System.currentTimeMillis()`，再写 `timerremained`。
+- `Timer` 状态常量：`STATE_STOP=0 / STATE_RUNNING=1 / STATE_PAUSE=2 / STATE_TIME_OFF=3`（响铃态）。
+- `endtime` 是**墙钟 epoch 毫秒**（`getTime()` 与 `System.currentTimeMillis()` 比较），`duration`/`timerremained` 毫秒。
+
+**修复**：
+
+- 纯 Java `HyperOsTimerState`：`Raw(state,endTimeWall,duration,remained)` → `Countdown`。
+  RUNNING：`remaining = endtime - nowWall`，`value = nowElapsed + remaining`（现有 Countdown 用 elapsed 截止点）；
+  PAUSED：`value = clamp(timerremained, 0, duration)`；STOP/TIME_OFF/已过期/无效 → null。
+  `TIMER_ID = 1`（小米只有一个计时）；`firstStart` 由桥接生成的稳定 run token 充当（存模块私有 prefs
+  `...hyperos_timer_v1` 的 `run_token`，跨进程存活；离开活动态即清除）。
+- `HyperOsTimerBridge`（@RequiresApi(34)，运行在时钟进程）：
+  - prefs 用反射调 `FBEUtil.getDefaultSharedPreferences(app)` 取得，失败回退
+    `createDeviceProtectedStorageContext().getSharedPreferences(pkg+"_preferences", MODE_PRIVATE)`。
+  - 注册 `OnSharedPreferenceChangeListener`（四个 key），**80ms 去抖**（一次操作会连续写多个 key；
+    未去抖时首帧会 CREATE+UPDATE×2）。`worker.postDelayed` + `removeCallbacks`。
+  - 活动期间按 `TimerCards.nextUpdate()` 调度 tick 刷新剩余/进度；空闲零轮询。
+  - 监听 `DailyAlarmWire.HEALTH_READY`（SenderVerifier 校验后 `refresh(replay=true)`）做健康重连重放。
+  - 受既有开关 `countdown_enabled` + `countdown_live_window_enabled` 控制；关闭时 `reconcile(List.of())` 发 CLOSE。
+- `AlarmObserverInstaller.installHyperOsClock` 末尾创建并 `install()`；失败只记事件不影响闹钟桥；
+  `isBusy()`/`close()` 已纳入 `hyperOsTimer`。
+- `TimerCards` 包名参数化：`new TimerCards(clockPackage)`，`close(key, pkg)`；健康侧
+  `HealthLiveWindowBridge` 的两处 `TimerCards.close(key)` 改传 `TargetProfile.CLOCK.packageName`。
+- `TimerCards.format`：`capsuleTitle` 由泛泛的「倒计时」改为 `"倒计时 · " + capsule`（放不下 20 字则退回「倒计时」），
+  因为弦月窗只显示 `capsuleTitle`——否则弦月窗只会显示「倒计时」三个字。暂停时为「倒计时 · 已暂停」。
+- 诊断事件 `HYPEROS_TIMER_READY / HYPEROS_TIMER_UNAVAILABLE / HYPEROS_TIMER_CARD` 已加白名单+测试。
+
+**真机验证**（Redmi K90 Pro Max，小米时钟设 1 分钟计时）：
+
+```
+14:16:04 HYPEROS_TIMER_READY
+14:17:51.978 HYPEROS_TIMER_CARD op=CREATE
+14:17:51.987 HEALTH_LIVE_DISPATCH source=CLOCK_TIMER live_op=CREATE live_event=PICK_UP mode=START_SERVICE
+14:18:22.003 HYPEROS_TIMER_CARD op=UPDATE   (+30s)
+14:18:22.012 HEALTH_LIVE_DISPATCH ... UPDATE ... START_SERVICE
+14:18:51.912 HYPEROS_TIMER_CARD op=CLOSE    (+60s)
+14:18:51.919 HEALTH_LIVE_DISPATCH ... CLOSE ... START_SERVICE
+```
+
+**未做/边界**：只在倒计时进行(运行/暂停)期间显示实况窗；到点响铃（STATE_TIME_OFF）没有做手表强提醒转发
+（ColorOS 的 `ClockCountdownBridge` 有铃声转发/延后/重启那套，HyperOS 未移植）。暂停/恢复依赖小米写 prefs 的
+实测行为（pause 写 timerremained；resume 应重算 endtime）——暂停态单测已覆盖转换逻辑，真机暂停未单独点验。
+
+**补充：进度不实时（用户反馈）→ 逐秒刷新模式**
+
+用户实测第一版后反馈「实况通知显示了，但没有实时更新倒计时进度」。原因：`TimerCards` 原本
+**刻意低频**——≥2 分钟每 60s、30–120s 每 30s、最后 30s 只推一次——且文案是「不走的语义」
+（预计 HH:mm 结束 / 剩 N 分钟），进度条自然长时间不动。
+
+修复：`TimerCards` 增加 `ticking` 模式（`new TimerCards(pkg, true)`，仅 HyperOS 桥接使用；ColorOS 默认 false 不变）：
+
+- RUNNING 时每 1 秒调度一次（`TICK_INTERVAL_MS = 1000`，到点前的最后一个 tick 正好落在截止时刻 → close）；
+- 文案改为会走的读数：text = `剩 mm:ss · 预计 HH:mm 结束`（**含秒的倒计时**），capsule = `剩 mm:ss`，
+  capsuleTitle = `倒计时 · 剩 mm:ss`（弦月窗也能逐秒跳）；≥1 小时用 `h:mm:ss`；
+- 暂停态不变：`已暂停 · 剩余 mm:ss` / capsuleTitle `倒计时 · 已暂停`；
+- 进度整数 percent 仍按原公式（25→26 每 1–2 秒动一格，取决于 duration），秒级文字保证每秒可见变化。
+
+测试：`tickingModeRefreshesEverySecondWhileRunning`（+999ms 无更新、+1000ms UPDATE 文案 01:29、+2000ms 进度 26、
+到截止点 CLOSE）、`tickingModeShowsHoursWhenNeeded`；旧 `TimerCardsTest` 仍验证 ColorOS 低频 cadence 未变。
+全量 **638 tests / 0 failures**。真机已重装并重启时钟/健康（`HYPEROS_TIMER_READY` 可见），但设备锁屏，
+逐秒 UPDATE 的实机日志与手表观感待用户解锁复测（预期每 ~1s 一条 `HYPEROS_TIMER_CARD op=UPDATE`）。
+
 ---
 
 ## 4. 关键设计决策
@@ -459,7 +540,7 @@ $env:ANDROID_HOME="$env:LOCALAPPDATA\Android\Sdk"
 $env:ANDROID_SDK_ROOT=$env:ANDROID_HOME
 $env:JAVA_TOOL_OPTIONS="-Duser.language=en -Duser.country=US"   # 让 javac 输出英文错误
 
-.\gradlew.bat test                      # 628 个单测
+.\gradlew.bat test                      # 638 个单测
 .\gradlew.bat assembleDebug
 .\gradlew.bat assembleRelease           # 需 keystore.properties 或环境变量
 

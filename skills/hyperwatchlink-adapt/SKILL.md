@@ -124,6 +124,17 @@ adb pull <path> .apk-analysis/deskclock.apk
 - 强提醒走 `ExternalPhoneService` + `com.huawei.synergy.NOTIFY_MSG`；`snooze_delay` 字段必须写。
 - `alarm_clock_msg_from_device`（`HealthAlarmBridge`）：只处理 `action=1/2`（延后 / 关闭），
   **没有**「手表新建闹钟 / 手表闹钟响铃」事件 → 手表闹钟同步手机不可行（用户已确认不需要）。
+- **HyperOS 倒计时实况窗**：小米时钟 18.28.0 的计时状态不在 Provider，而在设备保护默认 prefs
+  `com.android.deskclock_preferences`（`FBEUtil.getDefaultSharedPreferences`）：`timestate`(0停/1运行/2暂停/3响铃)、
+  `endtime`(墙钟 epoch ms)、`duration`(ms)、`timerremained`(暂停时=endtime-now 的 ms)。
+  时钟进程内监听这 4 个 key（80ms 去抖），用 `HyperOsTimerState` 转成既有 `Countdown`（RUNNING 的 value 要换成
+  `elapsedRealtime` 截止点 = nowElapsed + (endtime-nowWall)）；`TimerCards` 需传入 HyperOS 时钟包名
+  `com.android.deskclock`（关闭卡片也一样，`LiveWindowWire.fromIntent` 校验 ROM 时钟包名）。
+  活动期间按 `TimerCards.nextUpdate()` 调度 tick，空闲零轮询；`HEALTH_READY` 时 replay。
+  华为实况窗不插值：默认低频 cadence（60s/30s）进度条不会动 → HyperOS 用 `new TimerCards(pkg, true)` **逐秒**
+  刷新（RUNNING 每 1000ms），文案 `剩 mm:ss · 预计 HH:mm 结束`、capsuleTitle `倒计时 · 剩 mm:ss`（弦月窗逐秒跳）。
+- **胶囊/弦月窗只显示 `capsuleTitle`**（单行）：计时卡片的 capsuleTitle 要写有用信息
+  （如「倒计时 · 剩 00:45」「倒计时 · 已暂停」），不能只写「倒计时」。
 - 电量：`DeviceBatteryInfo` 路径，事件 `HEALTH_WATCH_BATTERY_QUERY_SENT` / `HEALTH_WATCH_BATTERY_UPDATED`。
 - **实况文本先剥 HTML，再按字符预算截断**：有的应用（淘宝外卖实测）把 `Html.toHtml()` 输出塞进
   `miui.focus.param`，形如 `<font color="#FF5500">…</font>`。`sanitizeText` 只合并空白+截断，

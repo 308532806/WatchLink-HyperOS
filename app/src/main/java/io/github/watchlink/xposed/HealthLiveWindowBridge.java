@@ -837,7 +837,7 @@ final class HealthLiveWindowBridge {
                     return;
                 }
                 if (!timer || !publishedTimerKeys().contains(incoming.stableKey())) return;
-                closed = TimerCards.close(incoming.stableKey());
+                closed = TimerCards.close(incoming.stableKey(), TargetProfile.CLOCK.packageName);
             }
             String mode = dispatchCard(closed);
             lastDispatchMode = mode;
@@ -1072,7 +1072,7 @@ final class HealthLiveWindowBridge {
     private void closeForgottenTimers() {
         if (!installed) return;
         for (String key : publishedTimerKeys()) {
-            if (!tracker.isActive(key)) dispatchCard(TimerCards.close(key));
+            if (!tracker.isActive(key)) dispatchCard(TimerCards.close(key, TargetProfile.CLOCK.packageName));
         }
     }
 

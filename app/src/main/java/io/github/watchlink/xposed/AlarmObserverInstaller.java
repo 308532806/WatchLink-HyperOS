@@ -42,6 +42,7 @@ final class AlarmObserverInstaller {
     private ClockNovemberLive clockLive;
     private HyperOsClockBridge hyperOsClock;
     private HyperOsDeliveryPipeline hyperOsDelivery;
+    private HyperOsTimerBridge hyperOsTimer;
     private ClockCountdownBridge clockTimer;
     private CalendarLiveBridge calendarLive;
     private HealthAlarmBridge healthBridge;
@@ -270,6 +271,14 @@ final class AlarmObserverInstaller {
         bridge.registerVerified(hostContext, localControl);
         if (!localControl) ProbeLog.info("REMINDER_CLOCK_ACTIONS_UNAVAILABLE source=HYPEROS");
         delivery.register();
+        try {
+            HyperOsTimerBridge timer = new HyperOsTimerBridge(hostContext, settings);
+            if (timer.install()) hyperOsTimer = timer;
+            else timer.close();
+        } catch (RuntimeException | LinkageError unavailable) {
+            // The countdown live window is additive; never let it break alarm mirroring.
+            ProbeLog.failure("HYPEROS_TIMER_UNAVAILABLE", unavailable);
+        }
         return localControl;
     }
 
@@ -277,6 +286,7 @@ final class AlarmObserverInstaller {
         return (earlyHost != null && earlyHost.busy()) || (earlyClock != null && earlyClock.busy())
                 || (clockTimer != null && clockTimer.busy()) || (clockLive != null && clockLive.hasActiveRing())
                 || (hyperOsClock != null && hyperOsClock.hasActiveRing())
+                || (hyperOsTimer != null && hyperOsTimer.busy())
                 || (calendarLive != null && calendarLive.hasActiveRing())
                 || (healthBridge != null && healthBridge.hasActiveSession());
     }
@@ -318,6 +328,10 @@ final class AlarmObserverInstaller {
         if (hyperOsDelivery != null) {
             try { hyperOsDelivery.close(); } catch (RuntimeException ignored) {}
             hyperOsDelivery = null;
+        }
+        if (hyperOsTimer != null) {
+            try { hyperOsTimer.close(); } catch (RuntimeException ignored) {}
+            hyperOsTimer = null;
         }
         if (calendarLive != null) {
             try { calendarLive.close(); } catch (RuntimeException ignored) {}
