@@ -139,7 +139,34 @@ public class HyperOsFocusParserTest {
         assertNotNull(card);
         assertEquals("骑手已取餐，预计 12:30 送达 · 请保持电话畅通", card.capsuleTitle());
         assertTrue(card.capsuleTitle().length() > 20);
+        assertTrue(card.capsuleTitle().length() <= LiveWindowPayload.MAX_CAPSULE_TITLE_LEN);
         assertEquals("请保持电话畅通", card.capsuleContent());
+    }
+
+    @Test public void foldingThatWouldExceedTheCapsuleBudgetKeepsThePrimaryLineOnly() {
+        // 17 + 3 + 16 = 36 > 32: neither half is cut, but the secondary is not appended either.
+        LiveWindowPayload card = HyperOsFocusParser.parse("focus:scrollfold", "com.taobao.taobao", "淘宝",
+                payload("{\"business\":\"takeout\",\"baseInfo\":{\"title\":\"淘宝闪购\",\"content\":\"骑手正赶来\"},"
+                        + "\"param_island\":{\"bigIslandArea\":{\"imageTextInfoLeft\":{\"textInfo\":"
+                        + "{\"title\":\"骑手已取餐，预计 12:30 送达\",\"content\":\"请保持电话畅通，感谢您的耐心等待\"}}}}}"), 2);
+        assertNotNull(card);
+        assertEquals("骑手已取餐，预计 12:30 送达", card.capsuleTitle());
+        assertEquals("请保持电话畅通，感谢您的耐心等待", card.capsuleContent());
+    }
+
+    @Test public void oversizedCapsuleTitleIsClippedAtTheLengthBudget() {
+        // The crescent is a glance surface: a long paragraph is capped at 32 characters. The full
+        // message is still available to the card body.
+        String longStatus = "骑手已取餐预计十二点半送达请保持电话畅通感谢您的耐心等待稍后马上就到";
+        assertTrue(longStatus.length() > LiveWindowPayload.MAX_CAPSULE_TITLE_LEN);
+        LiveWindowPayload card = HyperOsFocusParser.parse("focus:toolong", "com.taobao.taobao", "淘宝",
+                payload("{\"business\":\"takeout\",\"baseInfo\":{\"title\":\"淘宝闪购\",\"content\":\"" + longStatus + "\"}}"), 2);
+        assertNotNull(card);
+        assertEquals(32, LiveWindowPayload.MAX_CAPSULE_TITLE_LEN);
+        assertEquals(longStatus.substring(0, 32), card.capsuleTitle());
+        assertEquals(32, card.capsuleTitle().length());
+        assertEquals(longStatus, card.text());
+        assertEquals("淘宝闪购", card.capsuleContent());
     }
 
     @Test public void longStatusWithoutIslandBecomesTheScrollingCapsuleTitle() {
@@ -154,8 +181,8 @@ public class HyperOsFocusParserTest {
     }
 
     @Test public void secondaryCapsuleTextIsDroppedWhenFoldingWouldExceedTheBudget() {
-        // Only a genuinely oversized pair falls back to the primary line whole; 120 characters is
-        // the hard payload bound, not a display width. Both halves stay individually bounded.
+        // A genuinely oversized pair falls back to the primary line whole; each half is still
+        // bounded individually by the 32-character capsule budget.
         String longSecondary = "预计 12:30 送达，骑手已取餐正赶来。".repeat(12);
         LiveWindowPayload card = HyperOsFocusParser.parse("focus:longcap", "com.taobao.taobao", "淘宝",
                 payload("{\"business\":\"takeout\",\"baseInfo\":{\"title\":\"淘宝闪购\",\"content\":\"骑手正赶来\"},"
@@ -163,8 +190,7 @@ public class HyperOsFocusParserTest {
                         + "{\"title\":\"骑手已取餐\",\"content\":\"" + longSecondary + "\"}}}}}"), 2);
         assertNotNull(card);
         assertEquals("骑手已取餐", card.capsuleTitle());
-        assertTrue(card.capsuleContent().length() <= 120);
-        assertTrue(card.capsuleContent().length() > 100);
+        assertEquals(longSecondary.substring(0, 32), card.capsuleContent());
         assertTrue(card.capsuleTitle().length() <= LiveWindowPayload.MAX_CAPSULE_TITLE_LEN);
     }
 

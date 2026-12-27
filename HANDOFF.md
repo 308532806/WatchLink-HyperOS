@@ -490,29 +490,40 @@ HyperOS 分支（`installHyperOsClock`）只装了闹钟桥，**从未创建计�
 - 表端「关闭（DISMISS）」本次未单独点验；它与 SNOOZE 共用同一校验与 `nativeDismiss.invoke` 路径，手机端 dismiss 已验证。
 - 若响铃经非 `dismissTimer` 的路径结束（异常中断），`ring` 可能保留到 10 分钟超时兜底。
 
-### 3.18 弦月窗长文案可滚动 —— 20 字上限是 ColorOS 移植遗留（已纠正）
+### 3.18 弦月窗长文案：可滚动，最终上限 32 字（20 → 120 → 32）
 
 用户纠正：「手表上的弦月窗是支持文字滚动显示的」。此前 HANDOFF/回复里「弦月窗单行静态、不滚动」的结论**有误**：
 华为 WATCH 5 的弦月窗是**单行滚动**显示 `capsuleTitle`；而模块一直把 `capsuleTitle` 在发送前截到 20 字
 （`MAX_CAPSULE_TITLE_LEN=20`，来自 0.54.0 移植的 ColorOS SmartEdge 编解码），手表永远收不到需要滚动的长文案。
 
-修改：
+先改成 120 后，用户进一步决定：「还是设置文字长度上限吧，弦月窗也不适合显示太长的消息」→ **最终定为 32 字**。
 
-- `LiveWindowPayload`：`MAX_CAPSULE_TITLE_LEN` **20 → 120**（public），`MAX_CAPSULE_CONTENT_LEN` **24 → 120**，
-  与正文 120 字上限对齐。`PICK_UP` 的 `compactPickupCapsule` 独立仍按 20 half-cells（10 格）压缩，不受影响。
-- `HyperOsFocusParser.joinCapsule`：主副文案合计 ≤120 即折叠为 `primary · secondary`，否则保留主文案；
+最终规则：
+
+- `LiveWindowPayload`：`MAX_CAPSULE_TITLE_LEN = 32`（public），`MAX_CAPSULE_CONTENT_LEN = 32`。
+  20 太紧（截掉正常的 27 字句子、也藏掉了滚动）；120 太宽（整段话在手腕上一直爬）。32 能完整容纳回归样例
+  27/25 字，又把滚动时长控制在「一眼能看完」的范围。超出 32 由 `sanitizeText` 硬截到 32 字（不加省略号）；
+  完整内容仍在卡片 `title`（48）/`text`（120）里。`PICK_UP` 的 `compactPickupCapsule` 独立仍按 20 half-cells（10 格）压缩。
+- `HyperOsFocusParser.joinCapsule`：主副文案 `primary + " · " + secondary` 合计 ≤32 才折叠进 `capsuleTitle`；
+  超过则只保留主文案（两半都不截断，`capsuleContent` 仍单独存副文案并被自己的 32 字上限约束）。
   **brandOnly 分支不折叠**（`foldCapsule=false`）——正文提升为主文案后，副文案是被降级的品牌，滚过品牌名没有意义。
-- `TimerCards.format` 逻辑不变（`倒计时 · 剩 00:45` 等本来就在预算内），只随新上限。
-- 回归样例：`LiveTestScenarios` 外卖测试弦月窗改成长文——
+- `TimerCards.format` 逻辑不变（`倒计时 · 剩 00:45` 等本来就在预算内）。
+- 回归样例：`LiveTestScenarios` 外卖测试弦月窗保持 27/25 字长文——
   第一段 `骑手已取餐，预计 12:30 送达 · 请保持电话畅通`（27 字），
-  更新 `骑手即将送达，请准备取餐 · 预计 2 分钟内到达`（25 字）；旧样例 `骑手已取餐 · 预计 12:30 送达`（19 字）不再用于 UI 样例。
-- 测试：`HyperOsFocusParserTest` 新增 `longPhoneIslandWordingIsKeptWholeForTheScrollingCrescent`、
-  `longStatusWithoutIslandBecomesTheScrollingCapsuleTitle`；`secondaryCapsuleTextIsDroppedWhenFoldingWouldExceedTheBudget`
-  改为 252 字副文案真正超 120；`LiveTestScenariosTest` 断言两段 >20 且完整进 wire JSON；全量 **640 tests / 0 failures**。
+  更新 `骑手即将送达，请准备取餐 · 预计 2 分钟内到达`（25 字）；两者都在 32 内，可验证滚动。
 
-真机触发：应用 → 应用与诊断 → 状态与诊断 → 功能测试 → 外卖实况测试（模拟淘宝）发送；日志
+测试（**642 tests / 0 failures**）：
+
+- `longPhoneIslandWordingIsKeptWholeForTheScrollingCrescent`：27 字完整、>20 且 ≤32；
+- `longStatusWithoutIslandBecomesTheScrollingCapsuleTitle`：无 island 的 25 字状态完整上弦月窗，品牌不折入；
+- `foldingThatWouldExceedTheCapsuleBudgetKeepsThePrimaryLineOnly`：17+3+16=36>32 → 只留 17 字主文案，副文案原样在 capsuleContent；
+- `oversizedCapsuleTitleIsClippedAtTheLengthBudget`：34 字主文案被截为前 32 字，`card.text()` 仍保留完整 34 字；
+- `secondaryCapsuleTextIsDroppedWhenFoldingWouldExceedTheBudget`：252 字副文案 → capsuleContent 截为前 32 字，主文案保留；
+- `LiveTestScenariosTest` 断言两段 >20 且 ≤32、完整进 wire JSON。
+
+真机日志（120 版触发，样例文案与 32 版相同）：应用 → 应用与诊断 → 状态与诊断 → 功能测试 → 外卖实况测试（模拟淘宝）→
 `15:48:48.307 CREATE / 15:48:54.311 UPDATE / 15:49:02.308 CLOSE` 均送达。
-**长文案在手表上实际滚动展示待用户目视确认**；120 是我们设的载荷安全上限，不是华为的显示规格。
+32 字上限的截断行为由 JVM 单测锁定；**真实超过 32 字的系统消息在手表上被截短的实际观感、以及 27 字长句滚动效果未由我目视确认**。
 
 ---
 
@@ -650,7 +661,7 @@ $env:ANDROID_HOME="$env:LOCALAPPDATA\Android\Sdk"
 $env:ANDROID_SDK_ROOT=$env:ANDROID_HOME
 $env:JAVA_TOOL_OPTIONS="-Duser.language=en -Duser.country=US"   # 让 javac 输出英文错误
 
-.\gradlew.bat test                      # 640 个单测
+.\gradlew.bat test                      # 642 个单测
 .\gradlew.bat assembleDebug
 .\gradlew.bat assembleRelease           # 需 keystore.properties 或环境变量
 

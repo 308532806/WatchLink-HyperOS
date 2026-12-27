@@ -112,13 +112,15 @@ public record LiveWindowPayload(
     private static final int MAX_TITLE_LEN = 48;
     private static final int MAX_TEXT_LEN = 120;
     /**
-     * The Huawei watch crescent scrolls a long capsuleTitle (user-confirmed on WATCH 5), so it is
-     * not artificially clipped to the 20 characters inherited from the ColorOS SmartEdge codec —
-     * that legacy cap made the watch receive only a prefix and hid the scrolling behaviour.
-     * Bounded like the body text instead; PICK_UP cards still compact their capsule separately.
+     * The Huawei watch crescent scrolls a long capsuleTitle (WATCH 5), so the 20 characters
+     * inherited from the ColorOS SmartEdge codec were too tight and hid the scrolling. But the
+     * crescent is a glance surface: 120 was far too generous and would keep a whole paragraph
+     * crawling across the wrist. 32 characters fits the 27-character takeout regression sentence
+     * while keeping the scroll short; anything longer is clipped here (the full text still lives
+     * in the card's title/text). PICK_UP cards compact their capsule separately to 10 cells.
      */
-    public static final int MAX_CAPSULE_TITLE_LEN = 120;
-    private static final int MAX_CAPSULE_CONTENT_LEN = 120;
+    public static final int MAX_CAPSULE_TITLE_LEN = 32;
+    private static final int MAX_CAPSULE_CONTENT_LEN = 32;
     private static final int MAX_KEY_LEN = 160;
 
     public LiveWindowPayload {

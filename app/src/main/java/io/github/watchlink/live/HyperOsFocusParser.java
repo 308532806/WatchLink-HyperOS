@@ -198,9 +198,9 @@ public final class HyperOsFocusParser {
      *
      * <p>The watch's crescent window (弦月窗) renders {@code capsuleTitle} in one line and scrolls
      * it when it is too long; {@code capsuleContent} does not appear there. When both exist and the
-     * combined line still fits the capsule-title budget (120 characters), show them together as
+     * combined line still fits the capsule-title budget (32 characters), show them together as
      * "主文案 · 副文案". Otherwise the primary line is kept intact — the message matters more than
-     * the detail.</p>
+     * the detail. The full wording remains available in the card title/text.</p>
      */
     private static String joinCapsule(String primary, String secondary) {
         if (primary == null || primary.isEmpty()) return secondary == null ? primary : secondary;
