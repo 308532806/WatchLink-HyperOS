@@ -2,7 +2,7 @@
 
 交接文档。记录已完成的工作、踩过的坑与经验，供新对话快速接手。
 
-最后更新：2026-12-08
+最后更新：2026-12-27
 
 ---
 
@@ -17,7 +17,7 @@
 | applicationId | `io.github.maimaiguanfan.watchlink` → **`io.github.wenhelinlu.hyperwatchlink`** |
 | Java 包名 namespace | `io.github.watchlink`（**未改**，只改 applicationId） |
 | 应用显示名 | HyperWatchLink |
-| 当前版本 | `0.82.1` / versionCode `176` |
+| 当前版本 | `0.82.2` / versionCode `177` |
 | 签名 | `release.jks`（别名 `nerdcontrol`），SHA-256 `dfb9422f...39333b47` |
 | 密钥位置 | `D:\Work\AndroidStudioProjects\NerdControl-release\`（**仓库外，需备份**） |
 
@@ -486,8 +486,8 @@ HyperOS 分支（`installHyperOsClock`）只装了闹钟桥，**从未创建计�
 **已验证 / 边界**：
 - ✅ 到点强提醒：手表震动/响铃并被实际操作（SNOOZE 回传）；✅ 表端延后 → 停手机铃 + 重开 5 分钟计时
   （`duration_ms=300000`，小米原生 `timestate=1`、卡片重建）；✅ 手机端停铃 → `PHONE_DISMISSED` → 手表收提醒。
+- 表端「关闭（DISMISS）」已于 2026-12-27 23:05 真机点验通过（`HYPEROS_TIMER_ACTION kind=DISMISS` → `HYPEROS_TIMER_RING_END reason=WATCH_DISMISS`）。
 - 延后**原时长**分支（设置「表端延后改为再次计时」开启）未单独真机点验（当前该开关为关，走了默认 5 分钟）。
-- 表端「关闭（DISMISS）」本次未单独点验；它与 SNOOZE 共用同一校验与 `nativeDismiss.invoke` 路径，手机端 dismiss 已验证。
 - 若响铃经非 `dismissTimer` 的路径结束（异常中断），`ring` 可能保留到 10 分钟超时兜底。
 
 ### 3.18 弦月窗长文案：可滚动，最终上限 32 字（20 → 120 → 32）
@@ -581,6 +581,17 @@ WindowManager `mUserRotationMode`）。抓到的解锁记录：`15:47:21 outer=0
 华为健康无关。用户设备 18:49 看到的解锁状态是此前调试残留。**以后在真机上冷启动测试请改用
 `am start -n 包/Activity`（或手动点图标），不要用 `monkey`**，否则会反复破坏用户的旋转锁定。
 已把设备恢复为 `accelerometer_rotation=0`、`_inner=0`、`USER_ROTATION_LOCKED` 并清理监视脚本。无模块代码改动。
+
+### 3.21 0.82.2 代码审查与稳定性优化
+
+全面 review 后修复了一批功能边界、IO 刷屏与资源管理问题（单测增至 **647 tests / 0 failures**）：
+
+- **焦点通知关闭键不匹配**：`HealthDaemonLiveBridge` 将 `activeKeys` 改为 `Map<String, String>` 记录 `sbn.getKey() -> stableKey`，修复 `focus:` 卡片在通知移除时按 `daemon:` 关不掉的僵尸卡片问题。
+- **HyperOS 专注模式静默**：`PhoneModeObserver.refreshDnd()` 在 HyperOS 上同步调用 `refreshFocus()`，修复 `focusActive` 停留在启动初值的问题。
+- **小组件与磁贴**：`WatchBatteryWidget` 改用 `goAsync()` + 防重入守卫，刷新后同步触发 `WatchBatteryTileService.requestUpdate()`；移除 Manifest 中多余的 `REFRESH` intent-filter。
+- **倒计时日志与磁盘 IO**：`HyperOsTimerBridge` 与 `HealthLiveWindowBridge` 跳过 1Hz 倒计时 `UPDATE` 落盘，避免 2 分钟洗空 120 行日志；`DiagnosticJournal` 增加 500ms 批量防抖刷盘；补全 `HYPEROS_TIMER_RESTART` 与 `op=/kind=/reason=` 白名单字段。
+- **其他**：修复 `HyperOsClockBridge` DISMISS 异常误判、`TargetProfile` UNKNOWN ROM `supported()`、热重载 `ClockEarlyCapture` 守卫、`HyperOsDeliveryPipeline` 线程池关闭、`WatchLinkController` 导入备份有界读取防 OOM、`AppUpdater` 下载前签名校验与分片魔数、`SettingsBackup` 稳定键序、CI `apksigner` 失败中止与 tag/version 校验；删除未使用的 `HyperOsAlarmInventory`。
+- 真机验证（2026-12-27 23:05）：覆盖安装后热重载正常；15s 倒计时仅记 `CREATE`/`CLOSE` 零 `UPDATE` 刷屏，表端 `WATCH_DISMISS` 闭环通过。
 
 ---
 
@@ -718,7 +729,7 @@ $env:ANDROID_HOME="$env:LOCALAPPDATA\Android\Sdk"
 $env:ANDROID_SDK_ROOT=$env:ANDROID_HOME
 $env:JAVA_TOOL_OPTIONS="-Duser.language=en -Duser.country=US"   # 让 javac 输出英文错误
 
-.\gradlew.bat test                      # 643 个单测
+.\gradlew.bat test                      # 647 个单测
 .\gradlew.bat assembleDebug
 .\gradlew.bat assembleRelease           # 需 keystore.properties 或环境变量
 
