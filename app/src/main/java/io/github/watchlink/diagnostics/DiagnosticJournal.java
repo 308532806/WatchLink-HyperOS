@@ -9,12 +9,14 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
-import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 
 /** Each participant writes only its own no-backup directory. Hook callbacks only enqueue allowlisted metadata. */
 public final class DiagnosticJournal {
-    private static final ExecutorService IO = Executors.newSingleThreadExecutor(r -> {
+    private static final long FLUSH_DEBOUNCE_MS = 500L;
+    private static final ScheduledExecutorService IO = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread thread = new Thread(r, "WatchLink-Diagnostics");
         thread.setDaemon(true);
         return thread;
@@ -98,11 +100,13 @@ public final class DiagnosticJournal {
             if (scheduled) return;
             scheduled = true;
         }
-        IO.execute(() -> {
+        // Coalesce bursts of diagnostic events into a single AtomicFile read/write/fsync.
+        // snapshot() flushes synchronously, so exports never miss queued events.
+        IO.schedule(() -> {
             synchronized (pending) { scheduled = false; }
             try { flush(); }
             catch (IOException | RuntimeException unavailable) { Log.w("WatchLink", "DIAGNOSTIC_STORAGE_UNAVAILABLE"); }
-        });
+        }, FLUSH_DEBOUNCE_MS, TimeUnit.MILLISECONDS);
     }
 
     static String snapshot() throws IOException {

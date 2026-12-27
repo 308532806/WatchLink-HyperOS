@@ -14,6 +14,7 @@ import io.github.watchlink.MainActivity;
 import io.github.watchlink.R;
 import io.github.watchlink.diagnostics.DiagnosticJournal;
 import io.github.watchlink.validation.HealthHostControl;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Home-screen widget showing the paired Huawei watch's battery.
@@ -27,13 +28,16 @@ public final class WatchBatteryWidget extends AppWidgetProvider {
     /** Same action for the tile and for explicit programmatic refreshes. */
     public static final String ACTION_REFRESH = "io.github.watchlink.widget.REFRESH";
 
+    /** Guards against overlapping queries while one 5 s broadcast is in flight. */
+    private static final AtomicBoolean REFRESHING = new AtomicBoolean();
+
     @Override public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
         render(context, manager, ids, WatchStatusCache.read(context));
     }
 
     @Override public void onReceive(Context context, Intent intent) {
-        if (ACTION_REFRESH.equals(intent.getAction())) {
-            refresh(context);
+        if (intent != null && ACTION_REFRESH.equals(intent.getAction())) {
+            refresh(context, goAsync());
             return;
         }
         super.onReceive(context, intent);
@@ -43,27 +47,53 @@ public final class WatchBatteryWidget extends AppWidgetProvider {
      * Runs one authenticated query and repaints every widget instance. Renders a "measuring" state
      * first so the tap feels immediate, since the round trip can take up to the 5 s host timeout.
      */
-    static void refresh(Context context) {
-        AppWidgetManager manager = AppWidgetManager.getInstance(context);
-        int[] ids = manager.getAppWidgetIds(new ComponentName(context, WatchBatteryWidget.class));
-        if (ids.length == 0) return;
-
-        WatchStatusCache.Snapshot current = WatchStatusCache.read(context);
-        render(context, manager, ids, current, true);
-
-        HealthHostControl.send(context, HealthHostControl.QUERY, reply -> {
-            WatchStatusCache.Snapshot next;
-            if (reply.reachable()) {
-                next = WatchStatusCache.store(context, reply);
-                DiagnosticJournal.record("WIDGET_BATTERY_REFRESHED");
-            } else {
-                // Keep the cached value but surface that this attempt failed.
-                next = current;
-                DiagnosticJournal.record("WIDGET_BATTERY_UNREACHABLE");
+    static void refresh(Context context, PendingResult pending) {
+        try {
+            AppWidgetManager manager = AppWidgetManager.getInstance(context);
+            int[] ids = manager.getAppWidgetIds(new ComponentName(context, WatchBatteryWidget.class));
+            if (ids.length == 0 || !REFRESHING.compareAndSet(false, true)) {
+                finishPending(pending);
+                return;
             }
-            render(context, manager,
-                    manager.getAppWidgetIds(new ComponentName(context, WatchBatteryWidget.class)), next);
-        });
+
+            WatchStatusCache.Snapshot current = WatchStatusCache.read(context);
+            render(context, manager, ids, current, true);
+
+            try {
+                HealthHostControl.send(context, HealthHostControl.QUERY, reply -> {
+                    try {
+                        WatchStatusCache.Snapshot next;
+                        if (reply.reachable()) {
+                            next = WatchStatusCache.store(context, reply);
+                            DiagnosticJournal.record("WIDGET_BATTERY_REFRESHED");
+                            // Keep the Quick Settings tile in sync with the shared cache.
+                            WatchBatteryTileService.requestUpdate(context);
+                        } else {
+                            // Keep the cached value but surface that this attempt failed.
+                            next = current;
+                            DiagnosticJournal.record("WIDGET_BATTERY_UNREACHABLE");
+                        }
+                        render(context, manager,
+                                manager.getAppWidgetIds(new ComponentName(context, WatchBatteryWidget.class)), next);
+                    } finally {
+                        REFRESHING.set(false);
+                        finishPending(pending);
+                    }
+                });
+            } catch (RuntimeException failed) {
+                REFRESHING.set(false);
+                render(context, manager, ids, current, false);
+                finishPending(pending);
+            }
+        } catch (RuntimeException failed) {
+            finishPending(pending);
+        }
+    }
+
+    private static void finishPending(PendingResult pending) {
+        if (pending != null) {
+            try { pending.finish(); } catch (RuntimeException ignored) {}
+        }
     }
 
     private static void render(Context context, AppWidgetManager manager, int[] ids,

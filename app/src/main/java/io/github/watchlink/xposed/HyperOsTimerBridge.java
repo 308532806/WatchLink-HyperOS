@@ -190,7 +190,7 @@ final class HyperOsTimerBridge {
      */
     private static SharedPreferences openClockPreferences(Context app) {
         try {
-            Class<?> fbe = Class.forName("com.android.deskclock.util.FBEUtil");
+            Class<?> fbe = Class.forName("com.android.deskclock.util.FBEUtil", false, app.getClassLoader());
             Method method = fbe.getDeclaredMethod("getDefaultSharedPreferences", Context.class);
             method.setAccessible(true);
             Object value = method.invoke(null, app);
@@ -387,7 +387,11 @@ final class HyperOsTimerBridge {
     private void sendCard(LiveWindowPayload payload) {
         try {
             LiveWindowWire.sendToHealth(app, payload);
-            ProbeLog.info("HYPEROS_TIMER_CARD op=" + LiveWindowPayload.opName(payload.operation()));
+            // Skip per-second UPDATE ticks in the diagnostic journal so a countdown never evicts
+            // the 120-line history or triggers a 1 Hz AtomicFile fsync.
+            if (payload.operation() != LiveWindowPayload.OP_UPDATE) {
+                ProbeLog.info("HYPEROS_TIMER_CARD op=" + LiveWindowPayload.opName(payload.operation()));
+            }
         } catch (RuntimeException unavailable) {
             ProbeLog.failure("HYPEROS_TIMER_UNAVAILABLE", unavailable);
         }

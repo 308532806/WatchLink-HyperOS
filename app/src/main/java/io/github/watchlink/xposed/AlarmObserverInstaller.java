@@ -258,9 +258,8 @@ final class AlarmObserverInstaller {
             ProbeLog.info("HYPEROS_CLOCK_SYMBOLS_UNAVAILABLE source=CLOCK");
             throw new NoSuchMethodException("HyperOS clock symbols unavailable");
         }
-        HyperOsAlarmInventory inventory = new HyperOsAlarmInventory(hostContext);
-        HyperOsDeliveryPipeline delivery = new HyperOsDeliveryPipeline(hostContext, ownerUid, settings, symbols, this);
-        HyperOsClockBridge bridge = new HyperOsClockBridge(symbols, inventory, delivery);
+        HyperOsDeliveryPipeline delivery = new HyperOsDeliveryPipeline(hostContext, ownerUid, settings);
+        HyperOsClockBridge bridge = new HyperOsClockBridge(symbols, delivery);
         if (!bridge.install(this)) {
             throw new NoSuchMethodException("HyperOS clock adapter unavailable");
         }

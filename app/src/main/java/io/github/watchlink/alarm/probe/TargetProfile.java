@@ -51,12 +51,19 @@ public enum TargetProfile {
             // unchanged, but mark the host unsupported so no adapter is armed blindly.
             resolved = colorOsPackage;
         }
-        this.supported = resolved != null;
+        this.supported = isSupportedFor(rom, colorOsPackage, hyperOsPackage);
         this.packageName = resolved != null ? resolved : "io.github.watchlink.absent." + name().toLowerCase(java.util.Locale.ROOT);
         java.util.List<String> known = new java.util.ArrayList<>(2);
         if (colorOsPackage != null) known.add(colorOsPackage);
         if (hyperOsPackage != null && !hyperOsPackage.equals(colorOsPackage)) known.add(hyperOsPackage);
         this.allPackages = java.util.List.copyOf(known);
+    }
+
+    /** Pure helper: ROM-agnostic hosts (same package on every ROM) stay supported on UNKNOWN. */
+    static boolean isSupportedFor(RomFamily rom, String colorOsPackage, String hyperOsPackage) {
+        if (rom == RomFamily.HYPEROS) return hyperOsPackage != null;
+        if (rom == RomFamily.COLOROS) return colorOsPackage != null;
+        return colorOsPackage != null && colorOsPackage.equals(hyperOsPackage);
     }
 
     /** False when the current ROM has no equivalent host for this capability. */

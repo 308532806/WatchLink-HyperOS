@@ -59,7 +59,7 @@ final class HealthDaemonLiveBridge {
     private final Context app;
     private final SharedPreferences remotePrefs;
     private final List<XposedInterface.HookHandle> handles = new ArrayList<>();
-    private final Set<String> activeKeys = Collections.newSetFromMap(new ConcurrentHashMap<>());
+    private final Map<String, String> activeKeys = new ConcurrentHashMap<>();
     private final Set<String> activeGameKeys = Collections.newSetFromMap(new ConcurrentHashMap<>());
     private final Map<String, String> appLabelCache = new ConcurrentHashMap<>();
     private final ScheduledThreadPoolExecutor worker = new ScheduledThreadPoolExecutor(1, r -> {
@@ -203,8 +203,8 @@ final class HealthDaemonLiveBridge {
                                 // Game flashback penetrates game-foreground silent mode and DND/Focus quiet hold.
                                 boolean allowed = game ? gameEnabled : (regularEnabled && !holdLiveForQuiet);
                                 if (allowed) {
-                                    if (activeKeys.size() < MAX_TRACKED_KEYS || activeKeys.contains(sbn.getKey())) {
-                                        activeKeys.add(sbn.getKey());
+                                    if (activeKeys.size() < MAX_TRACKED_KEYS || activeKeys.containsKey(sbn.getKey())) {
+                                        activeKeys.put(sbn.getKey(), payload.stableKey());
                                         if (game) {
                                             activeGameKeys.add(sbn.getKey());
                                         } else {
@@ -279,13 +279,13 @@ final class HealthDaemonLiveBridge {
 
             hostSettings.onLiveWindowChanged(enabled -> {
                 if (!Boolean.TRUE.equals(enabled)) {
-                    activeKeys.removeIf(k -> !activeGameKeys.contains(k));
+                    activeKeys.keySet().removeIf(k -> !activeGameKeys.contains(k));
                     if (liveHandoff != null) liveHandoff.releaseAll();
                 }
             });
             hostSettings.onGameFlashbackChanged(enabled -> {
                 if (!Boolean.TRUE.equals(enabled)) {
-                    activeKeys.removeAll(activeGameKeys);
+                    activeKeys.keySet().removeAll(activeGameKeys);
                     activeGameKeys.clear();
                 }
             });
@@ -379,10 +379,10 @@ final class HealthDaemonLiveBridge {
                     }
                     if (!enabled) {
                         if (liveHandoff != null) liveHandoff.releaseAll();
-                        activeKeys.removeIf(k -> !activeGameKeys.contains(k));
+                        activeKeys.keySet().removeIf(k -> !activeGameKeys.contains(k));
                     }
                     if (!gameEnabled) {
-                        activeKeys.removeAll(activeGameKeys);
+                        activeKeys.keySet().removeAll(activeGameKeys);
                         activeGameKeys.clear();
                     }
                 } else if (HealthSleepDndBridge.DAEMON_DND_ACTION.equals(action)) {
@@ -481,7 +481,9 @@ final class HealthDaemonLiveBridge {
                 }
                 if (payloads.size() >= 128) { complete = false; break; }
                 payloads.add(p.withObservation(observed));
-                if (activeKeys.size() < MAX_TRACKED_KEYS) activeKeys.add(sbn.getKey());
+                if (activeKeys.size() < MAX_TRACKED_KEYS || activeKeys.containsKey(sbn.getKey())) {
+                    activeKeys.put(sbn.getKey(), p.stableKey());
+                }
             }
         } catch (RuntimeException err) {
             complete = false;
@@ -614,9 +616,10 @@ final class HealthDaemonLiveBridge {
 
     private void closeIfTracked(StatusBarNotification sbn) {
         String key = sbn.getKey();
-        if (key == null || !activeKeys.remove(key)) return;
+        if (key == null) return;
+        String stableKey = activeKeys.remove(key);
+        if (stableKey == null) return;
         boolean game = activeGameKeys.remove(key);
-        String stableKey = (game ? LiveWindowPayload.GAME_FLASHBACK_KEY_PREFIX : "") + "daemon:" + key.trim();
         forwardAsync(new LiveWindowPayload(LiveWindowPayload.SOURCE_DAEMON, stableKey,
                 sbn.getPackageName(), "", "", "", "",
                 game ? LiveWindowPayload.EVENT_QUEUE : LiveWindowPayload.EVENT_PICK_UP,

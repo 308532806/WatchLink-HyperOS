@@ -1,7 +1,6 @@
 package io.github.watchlink.xposed;
 
 import android.content.Context;
-import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.SystemClock;
 import androidx.annotation.RequiresApi;
@@ -24,13 +23,12 @@ import java.lang.reflect.Method;
  *   <li><b>Ring</b> — every {@code AlarmService#handleAlarm(Alarm, ...)} invocation, captured
  *       around the call so a re-entrant snooze re-fire is a new occurrence.</li>
  *   <li><b>Live oracle</b> — {@code AlarmService.getCurrentAlarm()} returning the same instance.
- *       HyperOS exposes no separate per-instance "fired" state to read, so instance identity plus
- *       the provider row is the authoritative check.</li>
- *   <li><b>Watch actions</b> — {@code AlarmHelper.dismissAlarm(Context, Alarm)}; HyperOS 4 inlines
- *       the full dismiss flow there, so this single call both stops the ring and clears the alert
- *       UI. Snooze is deliberately not offered: the watch-side snooze intent is forwarded by Huawei
- *       Health as a DISMISS-equivalent, and invoking a snooze we cannot verify would silently drop
- *       the alarm.</li>
+ *       HyperOS exposes no separate per-instance "fired" state to read, so instance identity is the
+ *       authoritative check.</li>
+ *   <li><b>Watch actions</b> — {@code AlarmHelper.dismissAlarm(Context, Alarm)} and
+ *       {@code AlarmHelper.snoozeAlarm(Context, Alarm)}. HyperOS 4 inlines the full dismiss flow in
+ *       {@code dismissAlarm}; snooze pins {@code snooze_duration} for the duration of the call so
+ *       the phone and watch intervals agree.</li>
  * </ul>
  *
  * <p>Everything fails closed: if a symbol is missing the adapter installs nothing and the delivery
@@ -55,34 +53,12 @@ final class HyperOsClockBridge implements ClockDailyAlarms.ClockDeliveryTarget {
             this.snoozes = snoozes;
             this.instance = instance;
         }
-
-        boolean sameInstance(Object other) { return instance == other; }
-
-        boolean sameFiring(Ring other) {
-            return other != null && other.parent == parent && other.schedule == schedule
-                    && other.time == time && other.snoozes == snoozes && other.instance == instance;
-        }
-
-        /**
-         * Still ringing.
-         *
-         * <p>Deliberately does <b>not</b> consult the provider. Xiaomi disables the alarm row (or
-         * advances its {@code time}) the moment it fires, so an {@code enabled} check would report
-         * "not ringing" for a genuinely ringing alarm and suppress the watch alert entirely. The
-         * authoritative signal is {@code AlarmService.getCurrentAlarm()} returning this instance,
-         * which the bridge verifies before every action and delivery.</p>
-         */
-        boolean ringing() {
-            return true;
-        }
     }
 
     private final HyperOsClockSymbols symbols;
-    private final HyperOsAlarmInventory inventory;
     private final HyperOsDelivery pipeline;
     private volatile Ring current;
     private volatile Object currentInstance;
-    private volatile int currentState = -1;
     private volatile boolean closed;
     private volatile boolean controlsEnabled;
     /** Set once the delivery ledger exists; rings before that are held on {@code current}. */
@@ -94,9 +70,8 @@ final class HyperOsClockBridge implements ClockDailyAlarms.ClockDeliveryTarget {
         boolean allows(Command command);
     }
 
-    HyperOsClockBridge(HyperOsClockSymbols symbols, HyperOsAlarmInventory inventory, HyperOsDelivery pipeline) {
+    HyperOsClockBridge(HyperOsClockSymbols symbols, HyperOsDelivery pipeline) {
         this.symbols = symbols;
-        this.inventory = inventory;
         this.pipeline = pipeline;
     }
 
@@ -224,11 +199,16 @@ final class HyperOsClockBridge implements ClockDailyAlarms.ClockDeliveryTarget {
         return stillRinging(ring);
     }
 
-    /** Confirms the service still reports this exact instance as its current alarm. */
+    /** Confirms the service still reports this exact instance as its current alarm.
+     *
+     * <p>Deliberately does <b>not</b> consult the provider: Xiaomi disables the alarm row (or
+     * advances its {@code time}) the moment it fires, so an {@code enabled} check would report
+     * "not ringing" for a genuinely ringing alarm.</p>
+     */
     private boolean stillRinging(Ring ring) {
         try {
             Object live = symbols.currentAlarm().invoke(null);
-            return live == ring.instance && ring.ringing();
+            return live == ring.instance;
         } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
             return false;
         }
@@ -283,7 +263,7 @@ final class HyperOsClockBridge implements ClockDailyAlarms.ClockDeliveryTarget {
                 if (snooze) snoozeWithFixedInterval(app, action, ring.instance);
                 else action.invoke(null, app, ring.instance);
             } catch (java.lang.reflect.InvocationTargetException tail) {
-                if (!snoozeApplied(ring)) throw tail;
+                if (!snooze || !snoozeApplied(ring)) throw tail;
                 ProbeLog.info("HYPEROS_CLOCK_SNOOZE_TAIL_IGNORED");
             }
             ProbeLog.info("HYPEROS_CLOCK_ACTION_APPLIED operation=" + command.action());
@@ -387,10 +367,6 @@ final class HyperOsClockBridge implements ClockDailyAlarms.ClockDeliveryTarget {
                         },
                         (chain, token, result) -> { /* occurrence is published from flushPending */ });
             }
-            Method command = installer.method(service, "onStartCommand", int.class, false,
-                    Intent.class, int.class, int.class);
-            installer.observe("hyperos.clock.command", command,
-                    (chain, result) -> { /* retained for diagnostics of native stop paths */ });
             Method destroy = installer.method(service, "onDestroy", void.class, false);
             installer.observe("hyperos.clock.destroy", destroy, (chain, result) -> destroyed());
             ProbeLog.info("HYPEROS_CLOCK_ADAPTER_READY " + symbols.describe());

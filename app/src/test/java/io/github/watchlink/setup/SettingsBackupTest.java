@@ -69,6 +69,19 @@ public class SettingsBackupTest {
     @Test public void refusesABackupFromANewerFormatVersion() {
         String json = "{\"format\":\"hyperwatchlink-settings\",\"version\":99,\"settings\":{}}";
         assertEquals("配置文件版本过新，请升级应用", SettingsBackup.decode(json).error());
+        assertEquals("配置文件版本过新，请升级应用",
+                SettingsBackup.decode("{\"format\":\"hyperwatchlink-settings\",\"version\":0,\"settings\":{}}").error());
+        assertEquals("配置文件版本过新，请升级应用",
+                SettingsBackup.decode("{\"format\":\"hyperwatchlink-settings\",\"version\":-1,\"settings\":{}}").error());
+    }
+
+    @Test public void encodePreservesStableDeclarationKeyOrder() {
+        String json = SettingsBackup.encode(sample(), "0.82.1");
+        int enabledIdx = json.indexOf("\"" + WatchLinkPrefs.KEY_ENABLED + "\"");
+        int calendarIdx = json.indexOf("\"" + WatchLinkPrefs.KEY_CALENDAR_ENABLED + "\"");
+        int throttleIdx = json.indexOf("\"" + WatchLinkPrefs.KEY_NOTIFY_BURST_THROTTLE_SEC + "\"");
+        int cloudIdx = json.indexOf("\"" + HealthPurificationConfig.CLOUD_HOURS + "\"");
+        assertTrue(enabledIdx > 0 && enabledIdx < calendarIdx && calendarIdx < throttleIdx && throttleIdx < cloudIdx);
     }
 
     @Test public void rejectsUnknownKeysInsteadOfApplyingThem() {

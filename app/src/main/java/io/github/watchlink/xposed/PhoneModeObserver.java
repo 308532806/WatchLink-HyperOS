@@ -115,6 +115,10 @@ final class PhoneModeObserver {
         interruptionFilter = filter;
         int zenMode = readGlobalInt(KEY_ZEN_MODE);
         dndActive = NotificationDndPolicy.isPhoneDndActive(filter, zenMode);
+        if (rom == RomFamily.HYPEROS) {
+            // HyperOS focus state is derived from interruptionFilter; keep it in sync on DND changes.
+            refreshFocus();
+        }
     }
 
     private void refreshScreen() {

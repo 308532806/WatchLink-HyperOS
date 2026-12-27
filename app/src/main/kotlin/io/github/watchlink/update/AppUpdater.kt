@@ -102,6 +102,10 @@ internal object AppUpdater {
         release: ReleaseUpdateModel.ReleaseInfo,
         onProgress: (downloadedBytes: Long, totalBytes: Long, mirrorLabel: String) -> Unit,
     ): File {
+        // Fail fast before downloading if this installation is not signed with the official
+        // release certificate (e.g. self-signed release build): no official APK can replace it.
+        verifyInstalledAppSigner(context)
+
         val candidates = ReleaseUpdateModel.buildDownloadCandidates(release.apkUrl())
         if (candidates.isEmpty()) {
             throw IOException("当前版本未提供可信的 APK 下载地址")
@@ -137,7 +141,8 @@ internal object AppUpdater {
                 val contentLength = conn.contentLengthLong.takeIf { it > 0L } ?: release.apkSizeBytes()
                 val digest = MessageDigest.getInstance("SHA-256")
                 var downloaded = 0L
-                var checkedMagic = false
+                val magic = ByteArray(4)
+                var magicRead = 0
                 var lastEmit = 0L
 
                 conn.inputStream.use { input ->
@@ -148,11 +153,11 @@ internal object AppUpdater {
                             val n = input.read(buffer)
                             if (n < 0) break
                             if (n == 0) continue
-                            if (!checkedMagic) {
-                                checkedMagic = true
-                                if (n < 4 || buffer[0] != 0x50.toByte() || buffer[1] != 0x4B.toByte()
-                                    || buffer[2] != 0x03.toByte() || buffer[3] != 0x04.toByte()
-                                ) {
+                            if (magicRead < 4) {
+                                val take = minOf(4 - magicRead, n)
+                                System.arraycopy(buffer, 0, magic, magicRead, take)
+                                magicRead += take
+                                if (magicRead == 4 && !hasZipMagic(magic)) {
                                     throw IOException("节点返回非 APK 文件")
                                 }
                             }
@@ -171,6 +176,9 @@ internal object AppUpdater {
 
                 if (downloaded <= 0L) {
                     throw IOException("下载内容为空")
+                }
+                if (magicRead < 4 || !hasZipMagic(magic)) {
+                    throw IOException("节点返回非 APK 文件")
                 }
                 if (conn.contentLengthLong > 0L && downloaded != conn.contentLengthLong) {
                     throw IOException("文件下载不完整")
@@ -365,6 +373,26 @@ internal object AppUpdater {
         throw IOException("重定向次数过多")
     }
 
+    internal fun hasZipMagic(bytes: ByteArray): Boolean =
+        bytes.size >= 4
+            && bytes[0] == 0x50.toByte()
+            && bytes[1] == 0x4B.toByte()
+            && bytes[2] == 0x03.toByte()
+            && bytes[3] == 0x04.toByte()
+
+    private fun verifyInstalledAppSigner(context: Context) {
+        val installedInfo = readInstalledPackageInfo(context.packageManager, context.packageName)
+            ?: throw NonRetryableUpdateException("无法读取当前应用签名")
+        val installedDigests = extractSigningDigests(installedInfo)
+        if (installedDigests.isEmpty()
+            || !installedDigests.contains(ReleaseUpdateModel.OFFICIAL_SIGNER_SHA256)
+        ) {
+            // This installation has a different signer (debug build or a self-signed build).
+            // Android cannot replace it in place with an official APK, so stop before downloading.
+            throw NonRetryableUpdateException(ReleaseUpdateModel.NON_OFFICIAL_INSTALL_MESSAGE)
+        }
+    }
+
     private fun verifyDownloadedApkSignature(context: Context, apkFile: File) {
         val pm = context.packageManager
         val archiveInfo = readPackageArchiveInfo(pm, apkFile.absolutePath)
@@ -372,8 +400,6 @@ internal object AppUpdater {
         if (archiveInfo.packageName != BuildConfig.APPLICATION_ID) {
             throw IOException("安装包包名不匹配")
         }
-        val installedInfo = readInstalledPackageInfo(pm, context.packageName)
-            ?: throw IOException("无法读取当前应用签名")
         val archiveDigests = extractSigningDigests(archiveInfo)
         // Pin the release certificate first: a mirror returning an APK signed by anyone else is
         // rejected as a (retryable) bad mirror. The genuine official archive always carries it.
@@ -382,15 +408,7 @@ internal object AppUpdater {
         ) {
             throw IOException(ReleaseUpdateModel.UNOFFICIAL_ARCHIVE_MESSAGE)
         }
-        val installedDigests = extractSigningDigests(installedInfo)
-        if (installedDigests.isEmpty()
-            || !installedDigests.contains(ReleaseUpdateModel.OFFICIAL_SIGNER_SHA256)
-        ) {
-            // The downloaded APK is the genuine official build, yet this installation has a
-            // different signer (debug build or a self-signed build). Android cannot replace it in
-            // place, and every CDN would hand us the same official APK. Fail fast with advice.
-            throw NonRetryableUpdateException(ReleaseUpdateModel.NON_OFFICIAL_INSTALL_MESSAGE)
-        }
+        verifyInstalledAppSigner(context)
     }
 
     @Suppress("DEPRECATION")

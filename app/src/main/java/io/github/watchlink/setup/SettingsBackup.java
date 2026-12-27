@@ -2,7 +2,9 @@ package io.github.watchlink.setup;
 
 import io.github.watchlink.live.SimpleJson;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -89,7 +91,7 @@ public final class SettingsBackup {
         Object format = root.get(FIELD_FORMAT);
         if (!FORMAT.equals(format)) return ImportResult.failed("不是 HyperWatchLink 配置文件");
         Object version = root.get(FIELD_VERSION);
-        if (!(version instanceof Number number) || number.intValue() > VERSION) {
+        if (!(version instanceof Number number) || number.intValue() < 1 || number.intValue() > VERSION) {
             return ImportResult.failed("配置文件版本过新，请升级应用");
         }
 
@@ -207,7 +209,7 @@ public final class SettingsBackup {
         keys.addAll(List.of(HealthPurificationConfig.CLOUD_HOURS, HealthPurificationConfig.TOKEN_HOURS));
         // wechat_silent_takeover_enabled is intentionally omitted: the feature is hard-disabled in
         // this build, so restoring an old opt-in would be misleading.
-        return Set.copyOf(keys);
+        return Collections.unmodifiableSet(new LinkedHashSet<>(keys));
     }
 
     /** Declared type per key, used to reject mismatched values instead of crashing a host. */

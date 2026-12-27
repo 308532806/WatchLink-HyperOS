@@ -125,4 +125,15 @@ public class TargetProfileTest {
         assertFalse(health.isReminderProcess(health.packageName + ":PhoneServiceHelper"));
         assertFalse(clock.isReminderProcess(null));
     }
+
+    @Test public void supportedForMarksVendorHostsUnsupportedOnUnknownRom() {
+        // Vendor-specific hosts must fail closed on an unknown ROM; only ROM-agnostic Health stays supported.
+        assertFalse(TargetProfile.isSupportedFor(RomFamily.UNKNOWN, "com.coloros.alarmclock", "com.android.deskclock"));
+        assertFalse(TargetProfile.isSupportedFor(RomFamily.UNKNOWN, "com.oplus.pantanal.ums", null));
+        assertTrue(TargetProfile.isSupportedFor(RomFamily.UNKNOWN, "com.huawei.health", "com.huawei.health"));
+
+        assertTrue(TargetProfile.isSupportedFor(RomFamily.HYPEROS, "com.coloros.alarmclock", "com.android.deskclock"));
+        assertFalse(TargetProfile.isSupportedFor(RomFamily.HYPEROS, "com.oplus.pantanal.ums", null));
+        assertTrue(TargetProfile.isSupportedFor(RomFamily.COLOROS, "com.oplus.pantanal.ums", null));
+    }
 }

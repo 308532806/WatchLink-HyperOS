@@ -1718,9 +1718,16 @@ internal object WatchLinkController {
             try {
                 val outcome = withContext(Dispatchers.IO) {
                     val text = activity.contentResolver.openInputStream(uri)?.use { input ->
-                        val bytes = input.readBytes()
-                        if (bytes.size > 256 * 1024) throw IllegalStateException("文件过大")
-                        String(bytes, Charsets.UTF_8)
+                        val maxBytes = 256 * 1024
+                        val out = java.io.ByteArrayOutputStream()
+                        val buf = ByteArray(8 * 1024)
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            if (out.size() + n > maxBytes) throw IllegalStateException("文件过大")
+                            out.write(buf, 0, n)
+                        }
+                        out.toString(Charsets.UTF_8.name())
                     } ?: throw IllegalStateException("无法读取所选文件")
                     val decoded = SettingsBackup.decode(text)
                     if (!decoded.ok()) return@withContext decoded to -1

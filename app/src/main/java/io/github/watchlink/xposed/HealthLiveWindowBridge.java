@@ -906,10 +906,16 @@ final class HealthLiveWindowBridge {
         lastSource = toSend.source();
         if (isDispatchSuccess(mode)) {
             lastResult = toSend.operation() == LiveWindowPayload.OP_CREATE ? "OPENED" : "UPDATED";
-            ProbeLog.info("HEALTH_LIVE_DISPATCH source=" + toSend.source()
-                    + " live_op=" + LiveWindowPayload.opName(toSend.operation())
-                    + " live_event=" + toSend.eventType()
-                    + " mode=" + mode);
+            // HyperOS countdowns tick at 1 Hz; logging every UPDATE would evict the 120-line
+            // diagnostic journal in two minutes and trigger a disk fsync every second.
+            boolean noisyTimerTick = LiveWindowPayload.SOURCE_CLOCK_TIMER.equals(toSend.source())
+                    && toSend.operation() == LiveWindowPayload.OP_UPDATE;
+            if (!noisyTimerTick) {
+                ProbeLog.info("HEALTH_LIVE_DISPATCH source=" + toSend.source()
+                        + " live_op=" + LiveWindowPayload.opName(toSend.operation())
+                        + " live_event=" + toSend.eventType()
+                        + " mode=" + mode);
+            }
         } else {
             if (toSend.operation() == LiveWindowPayload.OP_CREATE) {
                 tracker.onRemove(toSend.stableKey());

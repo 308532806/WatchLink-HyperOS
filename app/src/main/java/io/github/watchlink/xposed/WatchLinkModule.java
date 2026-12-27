@@ -306,7 +306,9 @@ public final class WatchLinkModule extends XposedModule {
             }
             return;
         }
-        if (profile == TargetProfile.CLOCK) earlyClockCapture = ClockEarlyCapture.install(this, savedLoader);
+        if (profile == TargetProfile.CLOCK && RomFamily.current() != RomFamily.HYPEROS) {
+            earlyClockCapture = ClockEarlyCapture.install(this, savedLoader);
+        }
         if (profile == TargetProfile.CLOCK || profile == TargetProfile.CALENDAR
                 || profile == TargetProfile.UMS || profile == TargetProfile.HEALTH)
             earlyHostCapture = HostStartupCapture.install(this, savedLoader, profile);

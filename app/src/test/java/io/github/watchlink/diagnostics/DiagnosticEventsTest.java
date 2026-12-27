@@ -28,8 +28,24 @@ public final class DiagnosticEventsTest {
     @Test public void hyperOsTimerEventsAreExportable() {
         for (String event : new String[]{"HYPEROS_TIMER_READY", "HYPEROS_TIMER_UNAVAILABLE", "HYPEROS_TIMER_CARD",
                 "HYPEROS_TIMER_RING", "HYPEROS_TIMER_RING_END", "HYPEROS_TIMER_ACTION",
-                "HYPEROS_TIMER_ALERT_UNAVAILABLE"}) {
+                "HYPEROS_TIMER_RESTART", "HYPEROS_TIMER_ALERT_UNAVAILABLE"}) {
             assertEquals(event, DiagnosticEvents.event(event));
+        }
+    }
+
+    @Test public void hyperOsTimerFieldsSurviveAllowlistWithoutPrivateData() {
+        assertEquals("HYPEROS_TIMER_CARD op=CREATE",
+                DiagnosticEvents.event("HYPEROS_TIMER_CARD op=CREATE"));
+        assertEquals("HYPEROS_TIMER_CARD op=CLOSE",
+                DiagnosticEvents.event("HYPEROS_TIMER_CARD op=CLOSE"));
+        assertEquals("HYPEROS_TIMER_ACTION kind=SNOOZE",
+                DiagnosticEvents.event("HYPEROS_TIMER_ACTION kind=SNOOZE duration_ms=300000"));
+        assertEquals("HYPEROS_TIMER_ACTION kind=DISMISS",
+                DiagnosticEvents.event("HYPEROS_TIMER_ACTION kind=DISMISS"));
+        for (String reason : new String[]{"PHONE_DISMISSED", "WATCH_DISMISS", "WATCH_SNOOZE",
+                "TIMEOUT", "DISABLED", "CLOSED"}) {
+            String expected = "HYPEROS_TIMER_RING_END reason=" + reason;
+            assertEquals(expected, DiagnosticEvents.event(expected));
         }
     }
 

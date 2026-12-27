@@ -19,7 +19,6 @@ final class HyperOsDeliveryPipeline implements HyperOsClockBridge.HyperOsDeliver
     private final Context app;
     private final int ownerUid;
     private final HostSettings settings;
-    private final AlarmObserverInstaller installer;
     private final ScheduledThreadPoolExecutor worker = new ScheduledThreadPoolExecutor(1, task -> {
         Thread thread = new Thread(task, "WatchLink-hyperos-clock");
         thread.setDaemon(true);
@@ -29,12 +28,10 @@ final class HyperOsDeliveryPipeline implements HyperOsClockBridge.HyperOsDeliver
     private volatile ClockDailyAlarms delivery;
     private volatile HyperOsClockBridge bridge;
 
-    HyperOsDeliveryPipeline(Context app, int ownerUid, HostSettings settings,
-                            HyperOsClockSymbols symbols, AlarmObserverInstaller installer) {
+    HyperOsDeliveryPipeline(Context app, int ownerUid, HostSettings settings) {
         this.app = app;
         this.ownerUid = ownerUid;
         this.settings = settings;
-        this.installer = installer;
         worker.setKeepAliveTime(15, TimeUnit.SECONDS);
         worker.allowCoreThreadTimeOut(true);
     }
@@ -91,6 +88,7 @@ final class HyperOsDeliveryPipeline implements HyperOsClockBridge.HyperOsDeliver
         if (target != null) {
             try { target.close(); } catch (RuntimeException ignored) { /* Closing. */ }
         }
+        worker.shutdownNow();
     }
 
     /** Exposed so the installer can surface "an alarm is ringing" during hot-reload decisions. */
