@@ -119,6 +119,7 @@ public final class HyperOsFocusParser {
 
         String capsuleTitle = firstNonEmpty(islandText[0], ticker);
         String capsuleContent = islandText[1];
+        boolean foldCapsule = true;
         if (capsuleTitle == null) {
             boolean brandOnly = LiveWindowPayload.EVENT_DELIVERY.equals(eventType)
                     && isBrandOnlyTitle(display, appLabel);
@@ -127,12 +128,14 @@ public final class HyperOsFocusParser {
                 // secondary one, so the crescent shows the message instead of only "淘宝闪购".
                 capsuleTitle = status;
                 if (capsuleContent == null) capsuleContent = display;
+                // The demoted brand is not something the user needs to scroll past.
+                foldCapsule = false;
             } else {
                 capsuleTitle = display;
             }
         }
         if (capsuleContent == null) capsuleContent = status;
-        if (!LiveWindowPayload.EVENT_PICK_UP.equals(eventType)) {
+        if (foldCapsule && !LiveWindowPayload.EVENT_PICK_UP.equals(eventType)) {
             capsuleTitle = joinCapsule(capsuleTitle, capsuleContent);
         }
 
@@ -193,10 +196,11 @@ public final class HyperOsFocusParser {
     /**
      * Folds the secondary capsule text into the primary line.
      *
-     * <p>The watch's crescent window (弦月窗) is a single line rendered from {@code capsuleTitle};
-     * {@code capsuleContent} does not appear there. When both exist and the combined line still fits
-     * the capsule-title budget (20 characters), show them together as "主文案 · 副文案". Otherwise
-     * the primary line is kept intact — the message matters more than the detail.</p>
+     * <p>The watch's crescent window (弦月窗) renders {@code capsuleTitle} in one line and scrolls
+     * it when it is too long; {@code capsuleContent} does not appear there. When both exist and the
+     * combined line still fits the capsule-title budget (120 characters), show them together as
+     * "主文案 · 副文案". Otherwise the primary line is kept intact — the message matters more than
+     * the detail.</p>
      */
     private static String joinCapsule(String primary, String secondary) {
         if (primary == null || primary.isEmpty()) return secondary == null ? primary : secondary;

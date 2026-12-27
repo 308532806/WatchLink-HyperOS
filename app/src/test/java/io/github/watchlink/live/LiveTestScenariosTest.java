@@ -56,14 +56,17 @@ public class LiveTestScenariosTest {
         // filled with the card title. The phone-side island wording is what it should carry.
         LiveWindowPayload open = LiveTestScenarios.takeoutOpen(KEY);
         assertNotNull(open);
-        // The crescent is a single line, so the secondary text is folded into the primary line
-        // within the 20-character capsule-title budget.
+        // The crescent is a single line and scrolls long text, so the secondary text is folded
+        // into the primary line. The samples exceed the legacy 20-character capsule cap on purpose:
+        // the old clip is what used to hide the watch's scrolling behaviour.
+        assertTrue(open.capsuleTitle().length() > 20);
         assertEquals(LiveTestScenarios.TAKEOUT_OPEN_CAPSULE_LINE, open.capsuleTitle());
         assertEquals(LiveTestScenarios.TAKEOUT_OPEN_CAPSULE_CONTENT, open.capsuleContent());
         assertNotEquals(open.title(), open.capsuleTitle());
 
         LiveWindowPayload update = LiveTestScenarios.takeoutUpdate(KEY);
         assertNotNull(update);
+        assertTrue(update.capsuleTitle().length() > 20);
         assertEquals(LiveTestScenarios.TAKEOUT_UPDATE_CAPSULE_LINE, update.capsuleTitle());
         assertEquals(LiveTestScenarios.TAKEOUT_UPDATE_CAPSULE_CONTENT, update.capsuleContent());
     }

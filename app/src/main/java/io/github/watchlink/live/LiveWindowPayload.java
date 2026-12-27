@@ -111,8 +111,14 @@ public record LiveWindowPayload(
     private static final int PROGRESS_BG_COLOR = 0x19000000;
     private static final int MAX_TITLE_LEN = 48;
     private static final int MAX_TEXT_LEN = 120;
-    public static final int MAX_CAPSULE_TITLE_LEN = 20;
-    private static final int MAX_CAPSULE_CONTENT_LEN = 24;
+    /**
+     * The Huawei watch crescent scrolls a long capsuleTitle (user-confirmed on WATCH 5), so it is
+     * not artificially clipped to the 20 characters inherited from the ColorOS SmartEdge codec —
+     * that legacy cap made the watch receive only a prefix and hid the scrolling behaviour.
+     * Bounded like the body text instead; PICK_UP cards still compact their capsule separately.
+     */
+    public static final int MAX_CAPSULE_TITLE_LEN = 120;
+    private static final int MAX_CAPSULE_CONTENT_LEN = 120;
     private static final int MAX_KEY_LEN = 160;
 
     public LiveWindowPayload {

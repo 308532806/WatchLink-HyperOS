@@ -129,15 +129,43 @@ public class HyperOsFocusParserTest {
         assertEquals("预计 12:30 送达", card.capsuleContent());
     }
 
+    @Test public void longPhoneIslandWordingIsKeptWholeForTheScrollingCrescent() {
+        // The Huawei watch crescent scrolls long text. 27 characters would have been clipped to 20
+        // by the legacy ColorOS capsule cap, hiding the rest of the message and the scroll itself.
+        LiveWindowPayload card = HyperOsFocusParser.parse("focus:scroll", "com.taobao.taobao", "淘宝",
+                payload("{\"business\":\"takeout\",\"baseInfo\":{\"title\":\"淘宝闪购\",\"content\":\"骑手正赶来\"},"
+                        + "\"param_island\":{\"bigIslandArea\":{\"imageTextInfoLeft\":{\"textInfo\":"
+                        + "{\"title\":\"骑手已取餐，预计 12:30 送达\",\"content\":\"请保持电话畅通\"}}}}}"), 2);
+        assertNotNull(card);
+        assertEquals("骑手已取餐，预计 12:30 送达 · 请保持电话畅通", card.capsuleTitle());
+        assertTrue(card.capsuleTitle().length() > 20);
+        assertEquals("请保持电话畅通", card.capsuleContent());
+    }
+
+    @Test public void longStatusWithoutIslandBecomesTheScrollingCapsuleTitle() {
+        String status = "骑手已取餐，预计 12:30 送达，请保持电话畅通";
+        LiveWindowPayload card = HyperOsFocusParser.parse("focus:scroll2", "com.taobao.taobao", "淘宝",
+                payload("{\"business\":\"takeout\",\"baseInfo\":{\"title\":\"淘宝闪购\",\"content\":\"" + status + "\"}}"), 2);
+        assertNotNull(card);
+        assertEquals(status, card.capsuleTitle());
+        assertTrue(card.capsuleTitle().length() > 20);
+        // The demoted brand stays out of the scrolled line.
+        assertEquals("淘宝闪购", card.capsuleContent());
+    }
+
     @Test public void secondaryCapsuleTextIsDroppedWhenFoldingWouldExceedTheBudget() {
-        // "骑手已取餐 · <长副文案>" would exceed 20 characters: keep the primary line whole instead
-        // of truncating either half.
+        // Only a genuinely oversized pair falls back to the primary line whole; 120 characters is
+        // the hard payload bound, not a display width. Both halves stay individually bounded.
+        String longSecondary = "预计 12:30 送达，骑手已取餐正赶来。".repeat(12);
         LiveWindowPayload card = HyperOsFocusParser.parse("focus:longcap", "com.taobao.taobao", "淘宝",
-                payload("{\"business\":\"takeout\",\"baseInfo\":{\"title\":\"骑手已取餐\","
-                        + "\"content\":\"预计 12:30 送达，骑手已取餐正赶来\"}}"), 2);
+                payload("{\"business\":\"takeout\",\"baseInfo\":{\"title\":\"淘宝闪购\",\"content\":\"骑手正赶来\"},"
+                        + "\"param_island\":{\"bigIslandArea\":{\"imageTextInfoLeft\":{\"textInfo\":"
+                        + "{\"title\":\"骑手已取餐\",\"content\":\"" + longSecondary + "\"}}}}}"), 2);
         assertNotNull(card);
         assertEquals("骑手已取餐", card.capsuleTitle());
-        assertEquals("预计 12:30 送达，骑手已取餐正赶来", card.capsuleContent());
+        assertTrue(card.capsuleContent().length() <= 120);
+        assertTrue(card.capsuleContent().length() > 100);
+        assertTrue(card.capsuleTitle().length() <= LiveWindowPayload.MAX_CAPSULE_TITLE_LEN);
     }
 
     @Test public void legacyTopLevelTitleAndContentStillParse() {

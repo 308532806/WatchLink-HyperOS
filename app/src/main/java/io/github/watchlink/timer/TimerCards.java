@@ -123,8 +123,8 @@ public final class TimerCards {
         }
         int progress = timer.duration() <= 0 ? 0
                 : (int) Math.max(0, Math.min(99, 100.0 * (timer.duration() - left) / timer.duration()));
-        // The watch's crescent window is a single line rendered from capsuleTitle; "倒计时" alone
-        // tells the user nothing. Fold the deadline in when it fits the 20-character budget.
+        // The watch's crescent window is a single line rendered from capsuleTitle (long text
+        // scrolls); "倒计时" alone tells the user nothing. Fold the deadline in when it fits.
         String capsuleTitle = "倒计时 · " + capsule;
         if (capsuleTitle.length() > LiveWindowPayload.MAX_CAPSULE_TITLE_LEN) capsuleTitle = "倒计时";
         return new LiveWindowPayload(LiveWindowPayload.SOURCE_CLOCK_TIMER, timer.key(), packageName,

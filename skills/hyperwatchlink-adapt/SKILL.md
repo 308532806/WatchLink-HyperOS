@@ -167,8 +167,11 @@ adb pull <path> .apk-analysis/deskclock.apk
   曾把 `baseInfo.title` 同时填给两者，外卖卡标题只是品牌（「淘宝闪购」）→ 弦月窗只显示品牌名。
   正确来源：`param_island.bigIslandArea.imageTextInfoLeft/Right` 的 `textInfo`、`ticker`；
   都没有且标题只是 appLabel 品牌时，对 `EVENT_DELIVERY` 把正文提升为 `capsuleTitle`、品牌降为 `capsuleContent`。
-  **弦月窗是单行，只显示 `capsuleTitle`**，`capsuleContent` 不在那里出现（真机实测）；需要在弦月窗里同时
-  看到主副文案时，在 20 字预算内折叠为 `主文案 · 副文案`，否则保留主文案不截断。
+  **弦月窗是单行、可滚动显示 `capsuleTitle`**（华为 WATCH 5 用户确认），`capsuleContent` 不在那里出现；
+  需要同时看到主副文案时折叠为 `主文案 · 副文案`（`HyperOsFocusParser.joinCapsule`，上限
+  `LiveWindowPayload.MAX_CAPSULE_TITLE_LEN = 120`；旧的 20/24 是 ColorOS SmartEdge 移植遗留，会在发送前截掉长文案，
+  让华为的滚动根本看不到）。brandOnly 分支不折叠被降级的品牌。PICK_UP 仍独立按 10 格压缩。
+  回归：外卖实况测试样例弦月窗为 27/25 字长句（`LiveTestScenarios`）。
 
 ## 7. 手机端展示：桌面小组件 + 控制中心磁贴
 

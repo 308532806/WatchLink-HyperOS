@@ -308,19 +308,18 @@ scale = min(maxWidth / inkWidth, maxHeight / inkHeight)
 2. `ticker`（v2 或根级）作无 island 时的胶囊主文案。
 3. 仍然没有时：若事件为 `EVENT_DELIVERY` 且标题**只是品牌**（等于 appLabel，或互以前缀），
    把正文提升为 `capsuleTitle`、品牌降为 `capsuleContent`；有信息量的标题（如「骑手已取餐」）保持不变。
-4. `LiveTestScenarios` 两段样例补上 `param_island`（`骑手已取餐 / 预计 12:30 送达` →
+4. `LiveTestScenarios` 两段样例补上 `param_island`（最初为 `骑手已取餐 / 预计 12:30 送达` →
    `骑手即将送达 / 请保持电话畅通`），`LiveTestScenariosTest` 断言报文 `capsule`/`feature` 槽位是消息而非品牌。
+   （样例后来为验证长文滚动已加长，见 §3.18。）
 
 > 真机实测（用户反馈）：第一段弦月窗显示「骑手已取餐」，随后「骑手即将送达」——修复生效。
 >
-> **进一步实测发现**：弦月窗是**单行**，只渲染 `capsuleTitle`；`capsuleContent`（副文案
-> 「预计 12:30 送达」）不会出现在弦月窗。因此再加一步折叠：非 `PICK_UP` 事件且主副文案都存在、
-> `primary + " · " + secondary` 不超过 20 字（`LiveWindowPayload.MAX_CAPSULE_TITLE_LEN`，已改 public）时，
-> 合并进 `capsuleTitle`，否则保留主文案不动（不截断任何一半）。
-> 样例期望随之变为 `骑手已取餐 · 预计 12:30 送达` / `骑手即将送达 · 请保持电话畅通`。
-> 新增 `secondaryCapsuleTextIsDroppedWhenFoldingWouldExceedTheBudget` 锁定预算分支。
-> 折叠后的真机显示已由用户复测确认（2026-12-27 11:05：「现在可以了」）。
-> 至此弦月窗问题闭环：`param_island` → `capsuleTitle`（主副折叠，20 字预算内）。
+> **进一步实测发现**：弦月窗只渲染 `capsuleTitle`；`capsuleContent`（副文案）不会出现在弦月窗。
+> 因此再做折叠：非 `PICK_UP` 事件且主副文案都存在、`primary + " · " + secondary` 不超过
+> `LiveWindowPayload.MAX_CAPSULE_TITLE_LEN` 时合并进 `capsuleTitle`，否则保留主文案不动（不截断任何一半）。
+> **预算值后来被纠正**：最初沿用 ColorOS 的 20 字上限，用户指出华为弦月窗支持文字滚动 → 现已提高到 120，详见 §3.18。
+> 原样例 `骑手已取餐 · 预计 12:30 送达` 的真机显示已由用户复测确认（2026-12-27 11:05：「现在可以了」）。
+> 至此弦月窗问题闭环：`param_island` → `capsuleTitle`（主副折叠，长文案由手表滚动）。
 > `0.80.0` 之后的这批未发布改动 = HTML 清洗 + 外卖归类 DELIVERY + 胶囊来源/折叠 + 外卖实况测试。
 
 ### 3.16 HyperOS 倒计时：数据不在 Provider 里，而在一份设备保护 SharedPreferences
@@ -365,7 +364,7 @@ HyperOS 分支（`installHyperOsClock`）只装了闹钟桥，**从未创建计�
   `isBusy()`/`close()` 已纳入 `hyperOsTimer`。
 - `TimerCards` 包名参数化：`new TimerCards(clockPackage)`，`close(key, pkg)`；健康侧
   `HealthLiveWindowBridge` 的两处 `TimerCards.close(key)` 改传 `TargetProfile.CLOCK.packageName`。
-- `TimerCards.format`：`capsuleTitle` 由泛泛的「倒计时」改为 `"倒计时 · " + capsule`（放不下 20 字则退回「倒计时」），
+- `TimerCards.format`：`capsuleTitle` 由泛泛的「倒计时」改为 `"倒计时 · " + capsule`（超过 `MAX_CAPSULE_TITLE_LEN` 则退回「倒计时」），
   因为弦月窗只显示 `capsuleTitle`——否则弦月窗只会显示「倒计时」三个字。暂停时为「倒计时 · 已暂停」。
 - 诊断事件 `HYPEROS_TIMER_READY / HYPEROS_TIMER_UNAVAILABLE / HYPEROS_TIMER_CARD` 已加白名单+测试。
 
@@ -490,6 +489,30 @@ HyperOS 分支（`installHyperOsClock`）只装了闹钟桥，**从未创建计�
 - 延后**原时长**分支（设置「表端延后改为再次计时」开启）未单独真机点验（当前该开关为关，走了默认 5 分钟）。
 - 表端「关闭（DISMISS）」本次未单独点验；它与 SNOOZE 共用同一校验与 `nativeDismiss.invoke` 路径，手机端 dismiss 已验证。
 - 若响铃经非 `dismissTimer` 的路径结束（异常中断），`ring` 可能保留到 10 分钟超时兜底。
+
+### 3.18 弦月窗长文案可滚动 —— 20 字上限是 ColorOS 移植遗留（已纠正）
+
+用户纠正：「手表上的弦月窗是支持文字滚动显示的」。此前 HANDOFF/回复里「弦月窗单行静态、不滚动」的结论**有误**：
+华为 WATCH 5 的弦月窗是**单行滚动**显示 `capsuleTitle`；而模块一直把 `capsuleTitle` 在发送前截到 20 字
+（`MAX_CAPSULE_TITLE_LEN=20`，来自 0.54.0 移植的 ColorOS SmartEdge 编解码），手表永远收不到需要滚动的长文案。
+
+修改：
+
+- `LiveWindowPayload`：`MAX_CAPSULE_TITLE_LEN` **20 → 120**（public），`MAX_CAPSULE_CONTENT_LEN` **24 → 120**，
+  与正文 120 字上限对齐。`PICK_UP` 的 `compactPickupCapsule` 独立仍按 20 half-cells（10 格）压缩，不受影响。
+- `HyperOsFocusParser.joinCapsule`：主副文案合计 ≤120 即折叠为 `primary · secondary`，否则保留主文案；
+  **brandOnly 分支不折叠**（`foldCapsule=false`）——正文提升为主文案后，副文案是被降级的品牌，滚过品牌名没有意义。
+- `TimerCards.format` 逻辑不变（`倒计时 · 剩 00:45` 等本来就在预算内），只随新上限。
+- 回归样例：`LiveTestScenarios` 外卖测试弦月窗改成长文——
+  第一段 `骑手已取餐，预计 12:30 送达 · 请保持电话畅通`（27 字），
+  更新 `骑手即将送达，请准备取餐 · 预计 2 分钟内到达`（25 字）；旧样例 `骑手已取餐 · 预计 12:30 送达`（19 字）不再用于 UI 样例。
+- 测试：`HyperOsFocusParserTest` 新增 `longPhoneIslandWordingIsKeptWholeForTheScrollingCrescent`、
+  `longStatusWithoutIslandBecomesTheScrollingCapsuleTitle`；`secondaryCapsuleTextIsDroppedWhenFoldingWouldExceedTheBudget`
+  改为 252 字副文案真正超 120；`LiveTestScenariosTest` 断言两段 >20 且完整进 wire JSON；全量 **640 tests / 0 failures**。
+
+真机触发：应用 → 应用与诊断 → 状态与诊断 → 功能测试 → 外卖实况测试（模拟淘宝）发送；日志
+`15:48:48.307 CREATE / 15:48:54.311 UPDATE / 15:49:02.308 CLOSE` 均送达。
+**长文案在手表上实际滚动展示待用户目视确认**；120 是我们设的载荷安全上限，不是华为的显示规格。
 
 ---
 
@@ -627,7 +650,7 @@ $env:ANDROID_HOME="$env:LOCALAPPDATA\Android\Sdk"
 $env:ANDROID_SDK_ROOT=$env:ANDROID_HOME
 $env:JAVA_TOOL_OPTIONS="-Duser.language=en -Duser.country=US"   # 让 javac 输出英文错误
 
-.\gradlew.bat test                      # 638 个单测
+.\gradlew.bat test                      # 640 个单测
 .\gradlew.bat assembleDebug
 .\gradlew.bat assembleRelease           # 需 keystore.properties 或环境变量
 
