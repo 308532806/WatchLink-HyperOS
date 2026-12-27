@@ -558,6 +558,30 @@ HyperOS 分支（`installHyperOsClock`）只装了闹钟桥，**从未创建计�
 **注意**：官方正式版（release 签名）的应用内更新路径逻辑不变；固定指纹只接受本仓库官方证书签的 APK。
 以后若轮换发布密钥，必须同步更新 `OFFICIAL_SIGNER_SHA256`。
 
+### 3.20 「方向锁定被自动解除」——真凶是 adb `monkey`，不是模块
+
+**症状**（用户多次反馈）：用着用着发现控制中心的「方向锁定」被关掉了，怀疑和模块有关。
+
+**排查过程**：模块源码无任何 rotation/orientation API；LSPosed 作用域只有 deskclock/calendar/settings/health，
+不在 SystemUI/system_server；模块唯一写系统设置的是睡眠自动关屏的 `SCREEN_OFF_TIMEOUT`，且近期未触发。
+在设备上放了一个只读监视脚本（每 1s `settings get system accelerometer_rotation[_inner]`，每 5s 记录
+WindowManager `mUserRotationMode`）。抓到的解锁记录：`15:47:21 outer=0→1`、`18:50:03 outer=0→1`、`18:51:28`、`18:51:44`。
+
+**对照实验（2026-12-27 18:50–18:52）**：
+
+1. `settings put system accelerometer_rotation 0` + `_inner 0` → `USER_ROTATION_LOCKED`。
+2. `am force-stop com.huawei.health` + `am start -n com.huawei.health/com.huawei.health.MainActivity`（**不用 monkey**）
+   → 6 秒后仍是 `outer=0 inner=0`、`USER_ROTATION_LOCKED`。
+3. 单独运行 `adb shell monkey -p com.huawei.health -c android.intent.category.LAUNCHER 1`
+   → **立刻变 `outer=1 inner=1`、`USER_ROTATION_FREE`**。换 `monkey -p com.android.deskclock ... 1` 同样。
+   logcat：`18:51:27.997 Monkey: Events injected: 1`，`.998 SettingsProvider … accelerometer_rotation`（外/内各写一次）。
+4. 之前 15:47:21 等所有解锁时刻，都对应我们调试时用 `monkey -p … -c LAUNCHER 1` 启动宿主包的时刻。
+
+**结论**：这是 HyperOS 上 **`adb shell monkey` 的行为**（Monkey 注入/预备动作会清掉方向锁定），与 HyperWatchLink、
+华为健康无关。用户设备 18:49 看到的解锁状态是此前调试残留。**以后在真机上冷启动测试请改用
+`am start -n 包/Activity`（或手动点图标），不要用 `monkey`**，否则会反复破坏用户的旋转锁定。
+已把设备恢复为 `accelerometer_rotation=0`、`_inner=0`、`USER_ROTATION_LOCKED` 并清理监视脚本。无模块代码改动。
+
 ---
 
 ## 4. 关键设计决策

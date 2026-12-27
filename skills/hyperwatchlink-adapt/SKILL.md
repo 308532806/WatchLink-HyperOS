@@ -267,6 +267,7 @@ git tag vX.Y.Z && git push origin vX.Y.Z     # 触发 CI release
 | 日志里某个功能全空白 | 事件名没进 `DiagnosticEvents` 白名单 | 补白名单 + 测试锁定 |
 | R8 `Missing class <own class>` | 增量构建 `compileReleaseJavaWithJavac` 空跑 | `--rerun-tasks` 或 clean |
 | 应用内更新下完不装、反复从头下载 | 装的是调试/自签名版（如 adb 装的 debug 包），下载的 release APK 与已装签名不一致；`downloadReleaseApk` 把签名异常当节点失败，6 个候选各下整包一遍 | 调试版前置拦截（`BuildConfig.DEBUG`）；`AppUpdater` 固定官方证书指纹 `dfb942…`，已装版本不含官方指纹时抛 `NonRetryableUpdateException` 立即中止并提示卸载后装正式版 |
+| 手机「方向锁定」莫名被自动解除 | **调试时用的 `adb shell monkey -p … -c LAUNCHER 1`** 会清掉旋转锁定（HyperOS 实测）；`am start -n 包/Activity` 冷启动健康不会。模块不写旋转设置 | 真机启动测试改用 `am start` 或手点图标，别用 monkey；恢复：`settings put system accelerometer_rotation 0` + `accelerometer_rotation_inner 0` 后确认 `dumpsys window` 的 `mUserRotationMode=USER_ROTATION_LOCKED` |
 | 改完版本号 APK 还是旧号 | 增量缓存 | 先 `clean` 再构建，用 aapt2 badging 核对 |
 | `clean` 与 `assemble` 同命令失败 | Gradle 任务顺序 | 分两条命令执行 |
 | CI SDK 步骤 0 秒失败无日志 | GitHub `shell: bash` 隐含 `-eo pipefail` | `shell: bash --noprofile --norc {0}` |
