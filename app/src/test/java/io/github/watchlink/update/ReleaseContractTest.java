@@ -13,10 +13,10 @@ import static org.junit.Assert.*;
  */
 public class ReleaseContractTest {
     @Test public void updaterPointsAtThisFork() {
-        assertEquals("wenhelinlu", ReleaseUpdateModel.GITHUB_OWNER);
-        assertEquals("WatchLink", ReleaseUpdateModel.GITHUB_REPO);
-        assertEquals("https://github.com/wenhelinlu/WatchLink", ReleaseUpdateModel.REPO_URL);
-        assertEquals("https://api.github.com/repos/wenhelinlu/WatchLink/releases/latest",
+        assertEquals("308532806", ReleaseUpdateModel.GITHUB_OWNER);
+        assertEquals("WatchLink-HyperOS", ReleaseUpdateModel.GITHUB_REPO);
+        assertEquals("https://github.com/308532806/WatchLink-HyperOS", ReleaseUpdateModel.REPO_URL);
+        assertEquals("https://api.github.com/repos/308532806/WatchLink-HyperOS/releases/latest",
                 ReleaseUpdateModel.LATEST_API_URL);
     }
 
@@ -49,7 +49,7 @@ public class ReleaseContractTest {
     }
 
     @Test public void updaterPinsTheOfficialReleaseSignerAndExplainsSignatureSkips() {
-        assertEquals("dfb9422f8449ba9f0e665fabf06ba6f742e4ce8bea4b6f3a257b85ba39333b47",
+        assertEquals("b6160ff97ad84ae9d51547cc8bb196394928e47cfd7f129afe7cfc998bc01f34",
                 ReleaseUpdateModel.OFFICIAL_SIGNER_SHA256);
         assertTrue(ReleaseUpdateModel.OFFICIAL_SIGNER_SHA256.matches("[0-9a-f]{64}"));
         // Debug builds cannot be updated in place; the message must say what to do instead.

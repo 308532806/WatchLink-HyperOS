@@ -197,20 +197,32 @@ jobs:
         id: keystore
         env:
           SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: |
-          if [ -z "$SIGNING_KEYSTORE_BASE64" ]; then
-            echo "::warning::SIGNING_KEYSTORE_BASE64 is not set; the release APK will be unsigned and the in-app updater cannot verify its signature."
-            exit 0
+          if [ -n "$SIGNING_KEYSTORE_BASE64" ]; then
+            printf '%s' "$SIGNING_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "path=$RUNNER_TEMP/release.jks" >> "$GITHUB_OUTPUT"
+            echo "store_password=$SIGNING_STORE_PASSWORD" >> "$GITHUB_OUTPUT"
+            echo "key_alias=$SIGNING_KEY_ALIAS" >> "$GITHUB_OUTPUT"
+            echo "key_password=$SIGNING_KEY_PASSWORD" >> "$GITHUB_OUTPUT"
+          elif [ -f ".github/keystore/wl-debug.p12.b64" ]; then
+            base64 -d .github/keystore/wl-debug.p12.b64 > "$RUNNER_TEMP/release.p12"
+            echo "path=$RUNNER_TEMP/release.p12" >> "$GITHUB_OUTPUT"
+            echo "store_password=watchlink" >> "$GITHUB_OUTPUT"
+            echo "key_alias=watchlinkdebug" >> "$GITHUB_OUTPUT"
+            echo "key_password=watchlink" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::No signing keystore available; the release APK will be unsigned."
           fi
-          printf '%s' "$SIGNING_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
-          echo "path=$RUNNER_TEMP/release.jks" >> "$GITHUB_OUTPUT"
 
       - name: Assemble release APK
         env:
           WATCHLINK_STORE_FILE: ${{ steps.keystore.outputs.path }}
-          WATCHLINK_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
-          WATCHLINK_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
-          WATCHLINK_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+          WATCHLINK_STORE_PASSWORD: ${{ steps.keystore.outputs.store_password }}
+          WATCHLINK_KEY_ALIAS: ${{ steps.keystore.outputs.key_alias }}
+          WATCHLINK_KEY_PASSWORD: ${{ steps.keystore.outputs.key_password }}
         # --rerun-tasks: R8 fails with "Missing class <own module class>" when the release javac
         # output is stale but reported up-to-date. It has been observed locally, so the clean-room
         # CI run forces the Java compile rather than trusting incremental state.
@@ -255,7 +267,7 @@ jobs:
           # sed rather than `grep -oP`: PCRE support and head option parsing vary between images.
           package="$("$aapt2" dump badging "$apk" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")"
           echo "package=$package"
-          test "$package" = "io.github.wenhelinlu.hyperwatchlink" || {
+          test "$package" = "io.github.watchlink.hyperos" || {
             echo "::error::Unexpected applicationId: $package"; exit 1; }
 
       # publish_release.py expects exactly this layout: the APK named after the version plus a

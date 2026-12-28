@@ -18,9 +18,11 @@ import java.util.regex.Pattern;
  * check safe to offer at all.</p>
  */
 public final class ReleaseUpdateModel {
-    public static final String GITHUB_OWNER = "wenhelinlu";
-    public static final String GITHUB_REPO = "WatchLink";
+    public static final String GITHUB_OWNER = "308532806";
+    public static final String GITHUB_REPO = "WatchLink-HyperOS";
     public static final String REPO_URL = "https://github.com/" + GITHUB_OWNER + "/" + GITHUB_REPO;
+    public static final String UPSTREAM_HYPEROS_URL = "https://github.com/wenhelinlu/WatchLink";
+    public static final String UPSTREAM_REPO_URL = "https://github.com/maimaiguanfan/WatchLink";
     public static final String RELEASES_PAGE_URL = REPO_URL + "/releases";
     public static final String LATEST_API_URL =
             "https://api.github.com/repos/" + GITHUB_OWNER + "/" + GITHUB_REPO + "/releases/latest";
@@ -34,7 +36,7 @@ public final class ReleaseUpdateModel {
      * release; trying used to re-download the whole APK once per CDN candidate.
      */
     public static final String OFFICIAL_SIGNER_SHA256 =
-            "dfb9422f8449ba9f0e665fabf06ba6f742e4ce8bea4b6f3a257b85ba39333b47";
+            "b6160ff97ad84ae9d51547cc8bb196394928e47cfd7f129afe7cfc998bc01f34";
 
     public static final String DEBUG_BUILD_UPDATE_MESSAGE =
             "当前安装的是调试签名版本，无法通过应用内更新覆盖正式版。请先导出配置备份，再卸载调试版并从 GitHub Releases 安装正式版。";

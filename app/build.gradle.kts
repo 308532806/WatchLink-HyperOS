@@ -19,11 +19,11 @@ android {
         // with the original WatchLink: a different applicationId means a different app, different
         // RemotePreferences group, different CONTROL_RINGING permission and an independent LSPosed
         // scope binding.
-        applicationId = "io.github.wenhelinlu.hyperwatchlink"
+        applicationId = "io.github.watchlink.hyperos"
         minSdk = 26
         targetSdk = 37
-        versionCode = 177
-        versionName = "0.82.2"
+        versionCode = 180
+        versionName = "0.83.0"
         buildConfigField("int", "XPOSED_MIN_API", xposedMetadata.getProperty("minApiVersion"))
         buildConfigField("int", "XPOSED_TARGET_API", xposedMetadata.getProperty("targetApiVersion"))
     }

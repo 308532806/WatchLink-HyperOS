@@ -44,6 +44,7 @@ public class SettingsBackupRealWorldTest {
         v.put(WatchLinkPrefs.KEY_SLEEP_STOP_VIDEO_CUSTOM_PKGS, "com.ss.android.ugc.aweme");
         v.put(WatchLinkPrefs.KEY_WIFI_AUTO_SYNC_ENABLED, true);
         v.put(WatchLinkPrefs.KEY_MYDEVICES_CARD_ENABLED, true);
+        v.put(WatchLinkPrefs.KEY_INCALL_WATCH_AUDIO_ENABLED, true);
         v.put(WatchLinkPrefs.KEY_MYDEVICES_TAP_TARGET, WatchLinkPrefs.TAP_TARGET_HEALTH);
         v.put(WatchLinkPrefs.KEY_RAW_COMMAND_DEBUG, false);
         v.put(HealthPurificationConfig.RELEASE_MAIN, true);

@@ -32,6 +32,10 @@ final class HealthNotificationRemovalBridge implements AutoCloseable {
     private static final String HEALTH = "com.huawei.health";
     private static final String EVENT = BuildConfig.APPLICATION_ID + ".NOTIFICATION_REMOVAL_EVENT";
     private static final long FRESH_MS = 15_000;
+    private static final long TARGET_FRESH_MS = 900_000;
+    private static final long POLL_RETRY_MS = 5_000L;
+    private static final long POLL_RETRY_MAX_MS = 60_000L;
+    private static final long POLL_STEADY_MS = 600_000L;
     private final Context app;
     private final HostSettings settings;
     private final ScheduledExecutorService worker;
@@ -47,6 +51,7 @@ final class HealthNotificationRemovalBridge implements AutoCloseable {
     private final ThreadLocal<Command> inFlight = new ThreadLocal<>();
     private BroadcastReceiver receiver;
     private ScheduledFuture<?> poll;
+    private volatile int consecutiveFastRetries;
     private Method factory, deleteCommand, deleteIdentity, send, dataContent;
     private volatile boolean installed;
     private volatile long responseUntil;
@@ -224,7 +229,7 @@ final class HealthNotificationRemovalBridge implements AutoCloseable {
     private boolean enabled() { return installed && settings.isNotifyRemovalSyncEnabled(); }
     private static long now() { return SystemClock.elapsedRealtime(); }
     private String freshTarget() {
-        return enabled() && refreshed > 0 && now() - refreshed < FRESH_MS && transport.isWatchConnected() ? target : null;
+        return enabled() && refreshed > 0 && now() - refreshed < TARGET_FRESH_MS && transport.isWatchConnected() ? target : null;
     }
     private synchronized void remember(Object key, Command value) {
         if (key == null) return;
@@ -244,25 +249,44 @@ final class HealthNotificationRemovalBridge implements AutoCloseable {
         if (!connected) disconnect();
         else execute(this::reconcile);
     }
-    private void configure() {
-        synchronized (this) {
-            if (poll != null) { poll.cancel(false); poll = null; }
-        }
-        if (!enabled()) return;
-        reconcile();
-        synchronized (this) {
-            if (enabled()) poll = worker.scheduleWithFixedDelay(this::reconcile, 5, 5, TimeUnit.SECONDS);
-        }
+    private synchronized void stopPolling() {
+        if (poll != null) { poll.cancel(false); poll = null; }
+        consecutiveFastRetries = 0;
     }
-    private void reconcile() {
+    private synchronized void scheduleNextPoll(long delayMs) {
+        if (poll != null) { poll.cancel(false); poll = null; }
+        if (!enabled()) return;
+        poll = worker.schedule(() -> execute(this::reconcileAndSchedule), delayMs, TimeUnit.MILLISECONDS);
+    }
+    private void configure() {
+        stopPolling();
+        if (!enabled()) return;
+        reconcileAndSchedule();
+    }
+    private void reconcileAndSchedule() {
+        if (!enabled()) { stopPolling(); return; }
+        boolean needsFastRetry = reconcile();
+        long delayMs;
+        if (needsFastRetry) {
+            int shift = Math.min(consecutiveFastRetries, 4);
+            consecutiveFastRetries = Math.min(consecutiveFastRetries + 1, 4);
+            delayMs = Math.min(POLL_RETRY_MAX_MS, POLL_RETRY_MS << shift);
+        } else {
+            consecutiveFastRetries = 0;
+            delayMs = POLL_STEADY_MS;
+        }
+        scheduleNextPoll(delayMs);
+    }
+    private boolean reconcile() {
         refresh();
         String current = freshTarget();
-        if (current == null) return;
+        if (current == null) return transport.isWatchConnected();
         // A source removal that raced temporary catalog unavailability must not
         // be lost forever. Real disconnects have already invalidated its sends.
         for (var pending : ledger.pendingRemovals(current, now()).entrySet()) {
             remove(pending.getKey(), pending.getValue(), current);
         }
+        return false;
     }
     private void refresh() {
         long before;

@@ -1049,9 +1049,13 @@ final class HealthLiveWindowBridge {
 
     private void expireOrphansLocked() {
         if (!installed) return;
+        boolean hasState = tracker.activeCount() > 0 || !doneCards.isEmpty()
+                || !reviveTimers.isEmpty() || !publishedTimerKeys().isEmpty();
         delivery.prune(SystemClock.elapsedRealtime());
         pumpDelivery();
-        requestSourceRefresh();
+        if (hasState && Boolean.TRUE.equals(watchConnected)) {
+            requestSourceRefresh();
+        }
         for (LiveWindowPayload change : pickupSources.expire(SystemClock.elapsedRealtime(), LiveWindowTracker.DEFAULT_ORPHAN_TIMEOUT_MS))
             handleCanonicalIncomingLocked(change);
         for (LiveWindowPayload change : taskSources.expire(SystemClock.elapsedRealtime(), LiveWindowTracker.DEFAULT_ORPHAN_TIMEOUT_MS))

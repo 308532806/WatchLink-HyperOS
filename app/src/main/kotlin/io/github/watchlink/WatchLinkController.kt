@@ -374,6 +374,13 @@ internal object WatchLinkController {
             }
         }
 
+    private suspend fun writeRemoteIncallWatchAudioEnabled(enabled: Boolean): Boolean =
+        suspendCancellableCoroutine { continuation ->
+            ModuleScope.writeRemoteIncallWatchAudioEnabled(enabled) { ok ->
+                if (continuation.isActive) continuation.resume(ok)
+            }
+        }
+
     private suspend fun writeRemoteRawCommandDebugEnabled(enabled: Boolean): Boolean =
         suspendCancellableCoroutine { continuation ->
             ModuleScope.writeRemoteRawCommandDebugEnabled(enabled) { ok ->
@@ -403,7 +410,7 @@ internal object WatchLinkController {
             || ui.batteryPhoneFullWatchSaving || ui.batteryPhoneLowWatchSaving
             || ui.batteryWatchFullPhoneSaving || ui.batteryWatchLowPhoneSaving
             || ui.sleepAutoDndSaving || ui.wakeExitDndSaving || ui.sleepPauseMediaSaving
-            || ui.sleepStopVideoSaving || ui.myDevicesCardSaving || ui.rawCommandDebugSaving
+            || ui.sleepStopVideoSaving || ui.myDevicesCardSaving || ui.incallWatchAudioSaving || ui.rawCommandDebugSaving
 
     private suspend fun queryHosts() {
         if (hasAnySaving()) return
@@ -1248,6 +1255,27 @@ internal object WatchLinkController {
         }
     }
 
+    fun setIncallWatchAudioEnabled(enable: Boolean) {
+        if (ui.incallWatchAudioSaving) return
+        ++switchRevision
+        ui = ui.copy(
+            incallWatchAudioSaving = true,
+            pendingToggles = ui.pendingToggles + (WatchLinkPrefs.KEY_INCALL_WATCH_AUDIO_ENABLED to enable),
+            message = null,
+        )
+        scope.launch {
+            val remoteOk = writeRemoteIncallWatchAudioEnabled(enable)
+            val scopeNow = withContext(Dispatchers.IO) { ModuleScope.inspect() }
+            ui = ui.copy(
+                scope = scopeNow,
+                incallWatchAudioSaving = false,
+                pendingToggles = ui.pendingToggles - WatchLinkPrefs.KEY_INCALL_WATCH_AUDIO_ENABLED,
+                message = if (!remoteOk) "未能保存双设备通话音频切换开关，请确认 LSPosed 模块已启用后再试。" else null,
+            )
+            readChecks()
+        }
+    }
+
     fun setRawCommandDebugEnabled(enable: Boolean) {
         if (ui.rawCommandDebugSaving) return
         ++switchRevision
@@ -1656,6 +1684,14 @@ internal object WatchLinkController {
 
     fun openGitHubRepo(activity: Activity) {
         open(activity, Intent(Intent.ACTION_VIEW, ReleaseUpdateModel.REPO_URL.toUri()))
+    }
+
+    fun openUpstreamHyperOsRepo(activity: Activity) {
+        open(activity, Intent(Intent.ACTION_VIEW, ReleaseUpdateModel.UPSTREAM_HYPEROS_URL.toUri()))
+    }
+
+    fun openUpstreamRepo(activity: Activity) {
+        open(activity, Intent(Intent.ACTION_VIEW, ReleaseUpdateModel.UPSTREAM_REPO_URL.toUri()))
     }
 
     /**
