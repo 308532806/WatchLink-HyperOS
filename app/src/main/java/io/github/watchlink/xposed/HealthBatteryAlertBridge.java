@@ -253,6 +253,12 @@ final class HealthBatteryAlertBridge {
 
     private void evaluatePhoneBatteryLocked(Intent intent) {
         if (!installed || intent == null) return;
+        boolean fullEnabled = settings.isBatteryPhoneFullWatchEnabled();
+        boolean lowEnabled = settings.isBatteryPhoneLowWatchEnabled();
+        if (!fullEnabled && !lowEnabled) {
+            cancelSustainCheckLocked();
+            return;
+        }
         int rawLevel = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
         int scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
         if (rawLevel < 0 || scale <= 0) return;
@@ -264,9 +270,9 @@ final class HealthBatteryAlertBridge {
 
         ContentResolver cr = app.getContentResolver();
         boolean hyperOs = rom == RomFamily.HYPEROS;
-        boolean bypassCharging = hyperOs
+        boolean bypassCharging = plugged != 0 && (hyperOs
                 ? readSecureInt(cr, SEC_HYPEROS_BYPASS_CHARGE_STATE, 0) > 0
-                : readSystemInt(cr, SYS_BYPASS_CHARGE_STATE, 0) > 0;
+                : readSystemInt(cr, SYS_BYPASS_CHARGE_STATE, 0) > 0);
         boolean smartChargeProtecting = !hyperOs && readSystemInt(cr, SYS_SMART_CHARGE_STATUS, 0) > 0;
         boolean regularLimitEnabled = !hyperOs && readSystemInt(cr, SYS_REGULAR_LIMIT_SWITCH, 0) > 0;
         int regularLimitLevel = hyperOs ? -1 : readSystemInt(cr, SYS_REGULAR_LIMIT_LEVEL, -1);
@@ -283,8 +289,8 @@ final class HealthBatteryAlertBridge {
 
         BatteryAlertPolicy.PhoneAlert alert = policy.onPhoneSample(
                 sample,
-                settings.isBatteryPhoneFullWatchEnabled(),
-                settings.isBatteryPhoneLowWatchEnabled(),
+                fullEnabled,
+                lowEnabled,
                 settings.batteryPhoneLowThreshold());
 
         long pendingDelay = policy.pendingSustainCheckDelayMs(now);

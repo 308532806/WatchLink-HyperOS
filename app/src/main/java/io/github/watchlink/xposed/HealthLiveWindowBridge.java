@@ -112,7 +112,7 @@ final class HealthLiveWindowBridge {
     private Method liveMgrSingleton;
     private Method liveMgrSendJson;
     private boolean handleIntentReady;
-    private ScheduledFuture<?> cleanupFuture;
+    private volatile ScheduledFuture<?> cleanupFuture;
     private ScheduledFuture<?> testUpdateFuture;
     private ScheduledFuture<?> testCloseFuture;
     private LiveWindowPayload activeTestPayload;
@@ -263,8 +263,6 @@ final class HealthLiveWindowBridge {
                         settings.isNotifySilentFocusEnabled(),
                         Boolean.TRUE.equals(enabled))));
 
-        cleanupFuture = worker.scheduleWithFixedDelay(
-                this::expireOrphansLocked, CLEANUP_INTERVAL_MS, CLEANUP_INTERVAL_MS, TimeUnit.MILLISECONDS);
         installed = true;
         worker.execute(this::closeForgottenTimers);
         syncDaemonCurrent();
@@ -885,6 +883,7 @@ final class HealthLiveWindowBridge {
             delivery.confirm(incoming, nowElapsed);
         }
         LiveWindowPayload toSend = tracker.onUpsert(incoming, nowElapsed);
+        ensureCleanupScheduledLocked();
         pendingUpdates.schedule();
         if (toSend != null && !dispatchTracked(toSend)) return;
         if (toSend == null && reliableCard(incoming)) pumpDelivery();
@@ -1049,11 +1048,14 @@ final class HealthLiveWindowBridge {
 
     private void expireOrphansLocked() {
         if (!installed) return;
-        boolean hasState = tracker.activeCount() > 0 || !doneCards.isEmpty()
-                || !reviveTimers.isEmpty() || !publishedTimerKeys().isEmpty();
+        boolean hasState = hasCleanupStateLocked();
         delivery.prune(SystemClock.elapsedRealtime());
         pumpDelivery();
-        if (hasState && Boolean.TRUE.equals(watchConnected)) {
+        if (!hasState) {
+            cancelCleanupIfIdleLocked();
+            return;
+        }
+        if (Boolean.TRUE.equals(watchConnected)) {
             requestSourceRefresh();
         }
         for (LiveWindowPayload change : pickupSources.expire(SystemClock.elapsedRealtime(), LiveWindowTracker.DEFAULT_ORPHAN_TIMEOUT_MS))
@@ -1073,6 +1075,27 @@ final class HealthLiveWindowBridge {
         }
         closeForgottenTimers();
         activeDeliveryRefresh.update();
+        if (!hasCleanupStateLocked()) {
+            cancelCleanupIfIdleLocked();
+        }
+    }
+
+    private boolean hasCleanupStateLocked() {
+        return tracker.activeCount() > 0 || !doneCards.isEmpty()
+                || !reviveTimers.isEmpty() || !publishedTimerKeys().isEmpty();
+    }
+
+    private void ensureCleanupScheduledLocked() {
+        if (!installed || cleanupFuture != null) return;
+        cleanupFuture = worker.scheduleWithFixedDelay(
+                this::expireOrphansLocked, CLEANUP_INTERVAL_MS, CLEANUP_INTERVAL_MS, TimeUnit.MILLISECONDS);
+    }
+
+    private void cancelCleanupIfIdleLocked() {
+        if (cleanupFuture != null) {
+            cleanupFuture.cancel(false);
+            cleanupFuture = null;
+        }
     }
 
     private Set<String> publishedTimerKeys() {

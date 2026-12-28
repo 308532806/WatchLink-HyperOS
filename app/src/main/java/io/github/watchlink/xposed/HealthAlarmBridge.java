@@ -12,6 +12,7 @@ import android.os.SystemClock;
 import androidx.annotation.RequiresApi;
 import io.github.watchlink.BuildConfig;
 import io.github.watchlink.alarm.probe.ProbeLog;
+import io.github.watchlink.alarm.probe.RomFamily;
 import io.github.watchlink.alarm.probe.SenderVerifier;
 import io.github.watchlink.alarm.probe.TargetProfile;
 import io.github.watchlink.mydevices.MyDevicesCardCodec;
@@ -201,12 +202,14 @@ final class HealthAlarmBridge extends BroadcastReceiver {
         });
         watchStatus.install(installer, symbols);
         watchStatusCollector = watchStatus;
-        registerMyDevicesPullReceiver();
-        settings.onMyDevicesCardChanged(enabled -> worker.execute(() -> {
-            if (installed && Boolean.TRUE.equals(enabled) && watchStatusCollector != null) {
-                pushWatchStatusToMyDevices(watchStatusCollector.snapshot(), true);
-            }
-        }));
+        if (RomFamily.current() != RomFamily.HYPEROS) {
+            registerMyDevicesPullReceiver();
+            settings.onMyDevicesCardChanged(enabled -> worker.execute(() -> {
+                if (installed && Boolean.TRUE.equals(enabled) && watchStatusCollector != null) {
+                    pushWatchStatusToMyDevices(watchStatusCollector.snapshot(), true);
+                }
+            }));
+        }
         settings.onTimerChanged(() -> worker.execute(() -> {
             if (!settings.isTimerEnabled()) cancelActiveDailyFor(TargetProfile.CLOCK, true);
             if (!settings.isTimerEnabled() || !settings.isTimerLiveWindowEnabled()) live.closeGroupLocked(true);
@@ -274,7 +277,7 @@ final class HealthAlarmBridge extends BroadcastReceiver {
     }
 
     private void pushWatchStatusToMyDevices(HealthWatchStatusCollector.WatchStatusSnapshot snap, boolean includeIcon) {
-        if (!installed || snap == null || !settings.isMyDevicesCardEnabled()) return;
+        if (RomFamily.current() == RomFamily.HYPEROS || !installed || snap == null || !settings.isMyDevicesCardEnabled()) return;
         String name = MyDevicesCardCodec.sanitizeDisplayName(snap.watchName());
         String rawMac = snap.rawMac() == null ? "" : snap.rawMac();
         if (!snap.connected() && rawMac.isEmpty() && snap.watchName().isEmpty()) return;

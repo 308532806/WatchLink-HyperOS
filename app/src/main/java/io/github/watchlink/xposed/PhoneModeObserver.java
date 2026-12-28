@@ -47,6 +47,9 @@ final class PhoneModeObserver {
     private final List<BroadcastReceiver> receivers = new ArrayList<>();
     private final List<ContentObserver> observers = new ArrayList<>();
 
+    private volatile NotificationManager notificationManager;
+    private volatile PowerManager powerManager;
+    private volatile KeyguardManager keyguardManager;
     private volatile boolean active;
     private volatile boolean dndActive;
     private volatile boolean screenUnlocked;
@@ -62,6 +65,9 @@ final class PhoneModeObserver {
     }
 
     void start() {
+        try { notificationManager = app.getSystemService(NotificationManager.class); } catch (RuntimeException ignored) {}
+        try { powerManager = app.getSystemService(PowerManager.class); } catch (RuntimeException ignored) {}
+        try { keyguardManager = app.getSystemService(KeyguardManager.class); } catch (RuntimeException ignored) {}
         active = true;
         refreshAll();
         registerDndAndScreenReceivers();
@@ -94,6 +100,9 @@ final class PhoneModeObserver {
             try { cr.unregisterContentObserver(obs); } catch (RuntimeException ignored) {}
         }
         observers.clear();
+        notificationManager = null;
+        powerManager = null;
+        keyguardManager = null;
     }
 
     boolean isDndActive() { return dndActive; }
@@ -114,7 +123,7 @@ final class PhoneModeObserver {
     void refreshDnd() {
         int filter = NotificationDndPolicy.INTERRUPTION_FILTER_UNKNOWN;
         try {
-            NotificationManager nm = app.getSystemService(NotificationManager.class);
+            NotificationManager nm = notificationManager != null ? notificationManager : app.getSystemService(NotificationManager.class);
             if (nm != null) filter = nm.getCurrentInterruptionFilter();
         } catch (RuntimeException ignored) {}
         interruptionFilter = filter;
@@ -130,11 +139,11 @@ final class PhoneModeObserver {
         boolean interactive = false;
         boolean keyguardLocked = true;
         try {
-            PowerManager pm = app.getSystemService(PowerManager.class);
+            PowerManager pm = powerManager != null ? powerManager : app.getSystemService(PowerManager.class);
             interactive = pm != null && pm.isInteractive();
         } catch (RuntimeException ignored) {}
         try {
-            KeyguardManager km = app.getSystemService(KeyguardManager.class);
+            KeyguardManager km = keyguardManager != null ? keyguardManager : app.getSystemService(KeyguardManager.class);
             keyguardLocked = km != null && km.isKeyguardLocked();
         } catch (RuntimeException ignored) {}
         screenUnlocked = NotificationDndPolicy.isScreenUnlocked(interactive, keyguardLocked);
