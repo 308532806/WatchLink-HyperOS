@@ -36,7 +36,6 @@ public final class WatchLinkModule extends XposedModule {
     private volatile AlarmObserverInstaller currentInstaller;
     private volatile HealthDaemonLiveBridge daemonLiveBridge;
     private volatile HealthPurificationBridge purificationBridge;
-    private volatile HealthWatchCallHfpBridge healthWatchCallHfpBridge;
     private final AtomicBoolean scheduled = new AtomicBoolean();
 
     @Override public void onModuleLoaded(ModuleLoadedParam param) {
@@ -106,14 +105,10 @@ public final class WatchLinkModule extends XposedModule {
         hostSources = sources;
         int ownerUid = owner.uid;
         if (profile == TargetProfile.HEALTH) {
-            SharedPreferences healthRemote = openRemotePreferences();
-            HealthPurificationBridge purification = new HealthPurificationBridge(this, loader, processName, healthRemote);
+            HealthPurificationBridge purification = new HealthPurificationBridge(this, loader, processName, openRemotePreferences());
             purificationBridge = purification;
             purification.install(null);
             if (isHealthMain || isHealthAuxiliary) return;
-            if (!isDaemon) {
-                healthWatchCallHfpBridge = HealthWatchCallHfpBridge.install(this, loader, healthRemote);
-            }
         }
         if (!isDaemon && !isMyDevicesCards && (profile == TargetProfile.CLOCK || profile == TargetProfile.CALENDAR
                 || profile == TargetProfile.UMS || profile == TargetProfile.HEALTH)) {
@@ -189,11 +184,6 @@ public final class WatchLinkModule extends XposedModule {
                 || (earlyClockCapture != null && earlyClockCapture.busy()) || (installer != null && installer.isBusy())) {
             ProbeLog.info("MODULE_HOT_RELOAD_DEFERRED" + (activeProfile != null ? " source=" + activeProfile : ""));
             return false;
-        }
-        HealthWatchCallHfpBridge callHfp = healthWatchCallHfpBridge;
-        healthWatchCallHfpBridge = null;
-        if (callHfp != null) {
-            try { callHfp.close(); } catch (RuntimeException ignored) {}
         }
         HealthPurificationBridge purification = purificationBridge;
         purificationBridge = null;
@@ -298,14 +288,10 @@ public final class WatchLinkModule extends XposedModule {
         scheduled.set(true);
 
         if (profile == TargetProfile.HEALTH) {
-            SharedPreferences healthRemote = openRemotePreferences();
-            HealthPurificationBridge purification = new HealthPurificationBridge(this, savedLoader, processName, healthRemote);
+            HealthPurificationBridge purification = new HealthPurificationBridge(this, savedLoader, processName, openRemotePreferences());
             purificationBridge = purification;
             purification.install(hostContext);
             if (isHealthMain || isHealthAuxiliary) return;
-            if (!isDaemon) {
-                healthWatchCallHfpBridge = HealthWatchCallHfpBridge.install(this, savedLoader, healthRemote);
-            }
         }
         ProbeLog.info("MODULE_HOT_RELOADED source=" + (isDaemon ? "DAEMON" : profile) + " api=" + getApiVersion());
         if (isDaemon) {

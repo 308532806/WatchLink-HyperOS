@@ -129,7 +129,6 @@ internal data class WatchLinkUiState(
     val sleepPauseMediaSaving: Boolean = false,
     val sleepStopVideoSaving: Boolean = false,
     val myDevicesCardSaving: Boolean = false,
-    val incallWatchAudioSaving: Boolean = false,
     val wifiAutoSaving: Boolean = false,
     val rawCommandDebugSaving: Boolean = false,
     val wifiSyncingCurrent: Boolean = false,
@@ -500,7 +499,6 @@ internal fun WatchLinkScreen(
     onSleepStopVideoEnable: (Boolean) -> Unit,
     onSleepStopVideoCustomPkgs: (String) -> Unit,
     onMyDevicesCardEnable: (Boolean) -> Unit,
-    onIncallWatchAudioEnable: (Boolean) -> Unit,
     onMyDevicesTapTarget: (String) -> Unit,
     onOpenDndAccessSettings: () -> Unit,
     onOpenWriteSettingsAccess: () -> Unit,
@@ -636,7 +634,7 @@ internal fun WatchLinkScreen(
                                 onBatteryWatchChargeThreshold = onBatteryWatchChargeThreshold,
                             )
                             WatchLinkPage.MY_DEVICES, WatchLinkPage.WIFI -> {
-                                myDevicesPage(state, onMyDevicesCardEnable, onIncallWatchAudioEnable, onRequestMyDevicesScope)
+                                myDevicesPage(state, onMyDevicesCardEnable, onRequestMyDevicesScope)
                                 wifiPage(state, onWifiAutoEnable, onRequestWirelessScope, onSyncCurrentWifi,
                                     onOpenWifiBulk = { onOpenPage(WatchLinkPage.WIFI_SYNC) })
                             }
@@ -1638,25 +1636,8 @@ private fun LazyListScope.batteryPage(
 private fun LazyListScope.myDevicesPage(
     state: WatchLinkUiState,
     onMyDevicesCardEnable: (Boolean) -> Unit,
-    onIncallWatchAudioEnable: (Boolean) -> Unit,
     onRequestMyDevicesScope: () -> Unit,
 ) {
-    val incallAudioEnabled = state.pendingToggles[WatchLinkPrefs.KEY_INCALL_WATCH_AUDIO_ENABLED]
-        ?: (state.scope?.remoteIncallWatchAudioEnabled() == true)
-    val canToggleIncallAudio = state.scope?.frameworkConnected() == true && !state.incallWatchAudioSaving
-
-    item("incall-watch-audio-title") { SectionTitle("通话音频协同") }
-    item("incall-watch-audio-card") {
-        Card(Modifier.fillMaxWidth()) {
-            SwitchRow(
-                "双设备蓝牙通话切手表音频",
-                "手机已连蓝牙耳机时清除运动健康下发的 HFP 已连设备计数，允许来电/通话时切换到手表接听",
-                incallAudioEnabled,
-                canToggleIncallAudio,
-                onIncallWatchAudioEnable,
-            )
-        }
-    }
     val enabled = state.effectiveMyDevicesCardEnabled
     val scope = state.scope
     val checks = state.checks

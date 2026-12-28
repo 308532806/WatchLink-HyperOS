@@ -122,7 +122,6 @@ internal fun WatchLinkHostScreen(
         onSleepStopVideoEnable = WatchLinkController::setSleepStopVideoEnabled,
         onSleepStopVideoCustomPkgs = WatchLinkController::setSleepStopVideoCustomPkgs,
         onMyDevicesCardEnable = WatchLinkController::setMyDevicesCardEnabled,
-        onIncallWatchAudioEnable = WatchLinkController::setIncallWatchAudioEnabled,
         onMyDevicesTapTarget = WatchLinkController::setMyDevicesTapTarget,
         onOpenDndAccessSettings = { WatchLinkController.openDndAccessSettings(activity) },
         onOpenWriteSettingsAccess = { WatchLinkController.openWriteSettingsAccess(activity) },

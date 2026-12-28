@@ -105,4 +105,12 @@ public class NotificationDndPolicyTest {
                 false, true, true, false,
                 true, false, false, true, "com.tencent.mm", "msg"));
     }
+
+    @Test public void detectsHyperOsGameForegroundFromGbBoostingScreenModeAndJoyose() {
+        assertFalse(NotificationDndPolicy.isHyperOsGameForegroundActive(0, 0, null));
+        assertFalse(NotificationDndPolicy.isHyperOsGameForegroundActive(0, 0, "com.tencent.tmgp.sgame;false;0"));
+        assertTrue(NotificationDndPolicy.isHyperOsGameForegroundActive(1, 0, "com.tencent.tmgp.sgame;false;0"));
+        assertTrue(NotificationDndPolicy.isHyperOsGameForegroundActive(0, 1, null));
+        assertTrue(NotificationDndPolicy.isHyperOsGameForegroundActive(0, 0, "com.tencent.tmgp.sgame;true;1"));
+    }
 }

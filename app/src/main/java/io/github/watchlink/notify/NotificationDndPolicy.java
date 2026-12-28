@@ -107,6 +107,20 @@ public final class NotificationDndPolicy {
     }
 
     /**
+     * Evaluates whether HyperOS Game Turbo / Joyose currently has a game in the foreground.
+     * Verified on Xiaomi 18 HyperOS 4 (OS4.0.6.0.XEQCNXM): Settings.Secure {@code gb_boosting},
+     * Settings.System {@code screen_game_mode}, and Settings.Global {@code JOYOSE_GAME_SCENE}
+     * ({@code "<pkg>;true;<flag>"} when active).
+     */
+    public static boolean isHyperOsGameForegroundActive(
+            int gbBoosting, int screenGameMode, String joyoseGameScene) {
+        if (gbBoosting > 0 || screenGameMode > 0) return true;
+        if (joyoseGameScene == null || joyoseGameScene.isEmpty()) return false;
+        String[] parts = joyoseGameScene.split(";");
+        return parts.length >= 2 && "true".equalsIgnoreCase(parts[1].trim());
+    }
+
+    /**
      * Evaluates whether a phone notification is silent or silent-without-vibration based on
      * Android's NotificationListenerService.Ranking and NotificationChannel attributes.
      */

@@ -70,6 +70,7 @@ final class HealthBatteryAlertBridge {
     private static final String SYS_CHARGE_PROTECTION_STATE = "charge_protection_current_state";
     private static final String SYS_SMART_CHARGE_STATUS = "smart_charge_protection_status";
     private static final String SYS_BYPASS_CHARGE_STATE = "bypass_charge_state";
+    private static final String SEC_HYPEROS_BYPASS_CHARGE_STATE = "key_security_side_road_charge_state";
 
     private static final String STATUS_PUSH_MGR_CLASS =
             "com.huawei.hwdevice.phoneprocess.mgr.hwdevicestatusmgr.HwDeviceStatusPushManager";
@@ -256,7 +257,9 @@ final class HealthBatteryAlertBridge {
 
         ContentResolver cr = app.getContentResolver();
         boolean hyperOs = rom == RomFamily.HYPEROS;
-        boolean bypassCharging = !hyperOs && readSystemInt(cr, SYS_BYPASS_CHARGE_STATE, 0) > 0;
+        boolean bypassCharging = hyperOs
+                ? readSecureInt(cr, SEC_HYPEROS_BYPASS_CHARGE_STATE, 0) > 0
+                : readSystemInt(cr, SYS_BYPASS_CHARGE_STATE, 0) > 0;
         boolean smartChargeProtecting = !hyperOs && readSystemInt(cr, SYS_SMART_CHARGE_STATUS, 0) > 0;
         boolean regularLimitEnabled = !hyperOs && readSystemInt(cr, SYS_REGULAR_LIMIT_SWITCH, 0) > 0;
         int regularLimitLevel = hyperOs ? -1 : readSystemInt(cr, SYS_REGULAR_LIMIT_LEVEL, -1);
@@ -446,6 +449,15 @@ final class HealthBatteryAlertBridge {
         if (cr == null) return fallback;
         try {
             return Settings.System.getInt(cr, key, fallback);
+        } catch (RuntimeException ignored) {
+            return fallback;
+        }
+    }
+
+    private static int readSecureInt(ContentResolver cr, String key, int fallback) {
+        if (cr == null) return fallback;
+        try {
+            return Settings.Secure.getInt(cr, key, fallback);
         } catch (RuntimeException ignored) {
             return fallback;
         }

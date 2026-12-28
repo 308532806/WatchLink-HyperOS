@@ -127,7 +127,6 @@ public final class ModuleScope {
         public Boolean remoteSleepPauseMediaEnabled() { return settings.toggle(WatchLinkPrefs.KEY_SLEEP_PAUSE_MEDIA_ENABLED); }
         public Boolean remoteSleepStopVideoEnabled() { return settings.toggle(WatchLinkPrefs.KEY_SLEEP_STOP_VIDEO_ENABLED); }
         public Boolean remoteMyDevicesCardEnabled() { return settings.toggle(WatchLinkPrefs.KEY_MYDEVICES_CARD_ENABLED); }
-        public Boolean remoteIncallWatchAudioEnabled() { return settings.toggle(WatchLinkPrefs.KEY_INCALL_WATCH_AUDIO_ENABLED); }
         public Boolean remoteRawCommandDebugEnabled() { return settings.toggle(WatchLinkPrefs.KEY_RAW_COMMAND_DEBUG); }
         public Integer remoteGameFlashbackLeadSec() {
             Integer value = settings.integer(WatchLinkPrefs.KEY_GAME_FLASHBACK_LEAD_SEC);
@@ -585,11 +584,6 @@ public final class ModuleScope {
             boolean ok = written;
             new Handler(Looper.getMainLooper()).post(() -> callback.accept(ok));
         });
-    }
-
-    /** Persists the dual-device Bluetooth call audio HFP switch toggle to LSPosed RemotePreferences. */
-    public static void writeRemoteIncallWatchAudioEnabled(boolean enabled, Consumer<Boolean> callback) {
-        writeRemoteBoolean(WatchLinkPrefs.KEY_INCALL_WATCH_AUDIO_ENABLED, enabled, callback);
     }
 
     /** Persists the opt-in ADB raw watch command debug toggle to LSPosed RemotePreferences. */

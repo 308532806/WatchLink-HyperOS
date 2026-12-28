@@ -374,13 +374,6 @@ internal object WatchLinkController {
             }
         }
 
-    private suspend fun writeRemoteIncallWatchAudioEnabled(enabled: Boolean): Boolean =
-        suspendCancellableCoroutine { continuation ->
-            ModuleScope.writeRemoteIncallWatchAudioEnabled(enabled) { ok ->
-                if (continuation.isActive) continuation.resume(ok)
-            }
-        }
-
     private suspend fun writeRemoteRawCommandDebugEnabled(enabled: Boolean): Boolean =
         suspendCancellableCoroutine { continuation ->
             ModuleScope.writeRemoteRawCommandDebugEnabled(enabled) { ok ->
@@ -410,7 +403,7 @@ internal object WatchLinkController {
             || ui.batteryPhoneFullWatchSaving || ui.batteryPhoneLowWatchSaving
             || ui.batteryWatchFullPhoneSaving || ui.batteryWatchLowPhoneSaving
             || ui.sleepAutoDndSaving || ui.wakeExitDndSaving || ui.sleepPauseMediaSaving
-            || ui.sleepStopVideoSaving || ui.myDevicesCardSaving || ui.incallWatchAudioSaving || ui.rawCommandDebugSaving
+            || ui.sleepStopVideoSaving || ui.myDevicesCardSaving || ui.rawCommandDebugSaving
 
     private suspend fun queryHosts() {
         if (hasAnySaving()) return
@@ -1250,27 +1243,6 @@ internal object WatchLinkController {
                         "已开启醒来退出免打扰。请在系统「勿扰权限」中允许华为运动健康控制免打扰。"
                     else -> null
                 },
-            )
-            readChecks()
-        }
-    }
-
-    fun setIncallWatchAudioEnabled(enable: Boolean) {
-        if (ui.incallWatchAudioSaving) return
-        ++switchRevision
-        ui = ui.copy(
-            incallWatchAudioSaving = true,
-            pendingToggles = ui.pendingToggles + (WatchLinkPrefs.KEY_INCALL_WATCH_AUDIO_ENABLED to enable),
-            message = null,
-        )
-        scope.launch {
-            val remoteOk = writeRemoteIncallWatchAudioEnabled(enable)
-            val scopeNow = withContext(Dispatchers.IO) { ModuleScope.inspect() }
-            ui = ui.copy(
-                scope = scopeNow,
-                incallWatchAudioSaving = false,
-                pendingToggles = ui.pendingToggles - WatchLinkPrefs.KEY_INCALL_WATCH_AUDIO_ENABLED,
-                message = if (!remoteOk) "未能保存双设备通话音频切换开关，请确认 LSPosed 模块已启用后再试。" else null,
             )
             readChecks()
         }

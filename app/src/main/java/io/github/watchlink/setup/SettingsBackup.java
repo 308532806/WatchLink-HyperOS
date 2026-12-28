@@ -203,7 +203,6 @@ public final class SettingsBackup {
                 WatchLinkPrefs.KEY_SLEEP_STOP_VIDEO_ENABLED,
                 WatchLinkPrefs.KEY_SLEEP_STOP_VIDEO_CUSTOM_PKGS,
                 WatchLinkPrefs.KEY_MYDEVICES_CARD_ENABLED,
-                WatchLinkPrefs.KEY_INCALL_WATCH_AUDIO_ENABLED,
                 WatchLinkPrefs.KEY_MYDEVICES_TAP_TARGET,
                 WatchLinkPrefs.KEY_RAW_COMMAND_DEBUG));
         keys.addAll(HealthPurificationConfig.SWITCH_KEYS);

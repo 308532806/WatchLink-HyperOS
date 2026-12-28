@@ -14,7 +14,7 @@ internal val VERIFIED_CLOCK: String? =
 internal val VERIFIED_CALENDAR: String? =
     if (RomFamily.current().isHyperOs) null else "17.6.30"
 
-internal const val VERIFIED_HEALTH = "17.0.10.330"
+internal const val VERIFIED_HEALTH = "17.0.11.310"
 
 internal val VERIFIED_WIRELESS: String? =
     if (RomFamily.current().isHyperOs) null else "17.6.5"
