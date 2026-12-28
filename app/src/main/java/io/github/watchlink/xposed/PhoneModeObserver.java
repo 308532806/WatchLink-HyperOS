@@ -25,10 +25,9 @@ import java.util.concurrent.Executor;
  * and ColorOS Game Space foreground state via BroadcastReceiver + ContentObserver into volatile
  * memory fields so hook callbacks never perform Binder or ContentResolver I/O.
  *
- * <p>On HyperOS the ColorOS-only settings keys do not exist, so focus state falls back to the
- * AOSP interruption filter (which HyperOS keeps) and the Xiaomi Clock bedtime flag. Game-space
- * foreground state has no verified system key on HyperOS and is reported false rather than
- * guessed, so the "silent while gaming" rule simply cannot fire there.</p>
+ * <p>On HyperOS, focus state uses the AOSP interruption filter plus the Xiaomi Clock bedtime flag,
+ * and game-foreground state observes Game Turbo / Joyose keys ({@code gb_boosting},
+ * {@code screen_game_mode}, {@code JOYOSE_GAME_SCENE}).</p>
  */
 final class PhoneModeObserver {
     private static final String KEY_ZEN_MODE = "zen_mode";

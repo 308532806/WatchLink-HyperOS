@@ -15,6 +15,7 @@ import androidx.annotation.RequiresApi;
 import androidx.core.content.FileProvider;
 import io.github.watchlink.BuildConfig;
 import io.github.watchlink.alarm.probe.SenderVerifier;
+import io.github.watchlink.alarm.probe.RomFamily;
 import io.github.watchlink.alarm.probe.TargetProfile;
 import io.github.watchlink.setup.ModuleScope;
 import io.github.watchlink.validation.ClockActionWire;
@@ -98,7 +99,8 @@ public final class DiagnosticShare {
         Map<TargetProfile, String> results = Build.VERSION.SDK_INT >= 34 ? collect(app) : Collections.emptyMap();
         ModuleScope.View scope = ModuleScope.inspect();
         HuaweiReminderService.HealthEndpoint health = HuaweiReminderService.inspectHealthEndpoint(app);
-        StringBuilder report = new StringBuilder("WatchLink 闹钟联动诊断\n导出时间（UTC） ")
+        boolean hyperOs = RomFamily.current().isHyperOs();
+        StringBuilder report = new StringBuilder("HyperWatchLink 联动诊断\n导出时间（UTC） ")
                 .append(Instant.now()).append("\nAndroid API ").append(Build.VERSION.SDK_INT)
                 .append("\n模块包名 ").append(OWNER)
                 .append("\n模块版本 ").append(BuildConfig.VERSION_NAME).append(" (").append(BuildConfig.VERSION_CODE).append(')')
@@ -106,10 +108,13 @@ public final class DiagnosticShare {
                 .append("\nRemotePreferences ").append(scope.remotePrefsSupported() ? "框架支持" : "不可用")
                 .append("\n运动健康协同服务 ").append(health.ready() ? "可用" : health.stopped() ? "已停止" : "不可用")
                 .append("\n系统时钟作用域 ").append(scopeSummary(scope, TargetProfile.CLOCK))
-                .append("\n系统日历作用域（可选） ").append(scopeSummary(scope, TargetProfile.CALENDAR))
-                .append("\n智慧服务作用域（可选） ").append(scopeSummary(scope, TargetProfile.UMS))
-                .append("\n设备空间作用域（可选） ").append(scopeSummary(scope, TargetProfile.MY_DEVICES))
-                .append("\n无线设置作用域（可选） ").append(scopeSummary(scope, TargetProfile.WIRELESS_SETTINGS))
+                .append("\n系统日历作用域（可选） ").append(scopeSummary(scope, TargetProfile.CALENDAR));
+        if (!hyperOs) {
+            report.append("\n智慧服务作用域（可选） ").append(scopeSummary(scope, TargetProfile.UMS))
+                    .append("\n设备空间作用域（可选） ").append(scopeSummary(scope, TargetProfile.MY_DEVICES));
+        }
+        report.append(hyperOs ? "\n系统设置作用域（可选） " : "\n无线设置作用域（可选） ")
+                .append(scopeSummary(scope, TargetProfile.WIRELESS_SETTINGS))
                 .append("\n运动健康作用域 ").append(scopeSummary(scope, TargetProfile.HEALTH))
                 .append("\n每个来源最多包含最近 ").append(DiagnosticEvents.LIMIT)
                 .append(" 条闹钟联动事件，时间统一为 UTC。\n");
@@ -122,6 +127,7 @@ public final class DiagnosticShare {
         }
         section(report, "WatchLink", version(app, OWNER), local, "本地记录读取失败");
         for (TargetProfile target : TargetProfile.values()) {
+            if (hyperOs && !target.supported()) continue;
             String unavailable = Build.VERSION.SDK_INT < 34 ? "此 Android 版本不支持验证宿主来源"
                     : results.containsKey(target) ? "宿主已回复，记录读取失败"
                     : "未收到宿主回复，可在对应应用已运行且作用域生效后重新导出";
@@ -129,7 +135,7 @@ public final class DiagnosticShare {
                 case CLOCK -> "系统时钟";
                 case CALENDAR -> "系统日历";
                 case HEALTH -> "华为运动健康（PhoneService）";
-                case WIRELESS_SETTINGS -> "无线设置（Wi-Fi 自动同步）";
+                case WIRELESS_SETTINGS -> hyperOs ? "系统设置（Wi-Fi 自动同步）" : "无线设置（Wi-Fi 自动同步）";
                 case UMS -> "智慧服务（流体云实况窗）";
                 case MY_DEVICES -> "我的设备 / 设备空间（原生卡片）";
             };

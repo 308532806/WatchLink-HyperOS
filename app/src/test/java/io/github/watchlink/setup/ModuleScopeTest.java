@@ -135,20 +135,19 @@ public class ModuleScopeTest {
         assertEquals("UNSUPPORTED", ModuleScope.summarizeHotReload(Set.of("UNSUPPORTED", "SUCCEEDED")));
     }
 
-    @Test public void scopeListDeclaresEveryHostAdapterForBothSupportedRomsWithoutSystemUi() throws Exception {
+    @Test public void scopeListDeclaresOnlyHyperOsHostAdaptersWithoutSystemUi() throws Exception {
         List<String> declared = Files.readAllLines(Path.of("src/main/resources/META-INF/xposed/scope.list"));
-        // The static scope list is shipped once and must cover both ROMs, because LSPosed grants are
-        // per package and the installed ROM is only known at runtime.
-        assertTrue(declared.contains("com.coloros.alarmclock"));
         assertTrue(declared.contains("com.android.deskclock"));
-        assertTrue(declared.contains("com.coloros.calendar"));
         assertTrue(declared.contains("com.android.calendar"));
         assertTrue(declared.contains("com.huawei.health"));
-        assertTrue(declared.contains("com.oplus.wirelesssettings"));
         assertTrue(declared.contains("com.android.settings"));
-        assertTrue(declared.contains("com.oplus.pantanal.ums"));
-        assertTrue(declared.contains("com.heytap.mydevices"));
+        assertEquals(4, declared.size());
         assertEquals("no duplicate scopes", declared.size(), Set.copyOf(declared).size());
+        assertFalse(declared.contains("com.coloros.alarmclock"));
+        assertFalse(declared.contains("com.coloros.calendar"));
+        assertFalse(declared.contains("com.oplus.wirelesssettings"));
+        assertFalse(declared.contains("com.oplus.pantanal.ums"));
+        assertFalse(declared.contains("com.heytap.mydevices"));
         assertFalse(declared.contains("com.android.systemui"));
         assertFalse(declared.contains("system"));
 

@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.net.toUri
+import io.github.watchlink.alarm.probe.RomFamily
 import io.github.watchlink.alarm.probe.SenderVerifier
 import io.github.watchlink.alarm.probe.TargetProfile
 import io.github.watchlink.diagnostics.DiagnosticShare
@@ -566,8 +567,12 @@ internal object WatchLinkController {
                 liveWindowSaving = false,
                 pendingToggles = ui.pendingToggles - WatchLinkPrefs.KEY_LIVE_WINDOW_ENABLED,
                 message = when {
-                    !saved -> "未能保存流体云 / 实况窗开关状态。请确认 LSPosed 已启用或运动健康在线后再试。"
-                    enable && scopeNow.frameworkConnected() && !scopeNow.umsGranted() ->
+                    !saved -> if (RomFamily.current().isHyperOs) {
+                        "未能保存实况窗开关状态。请确认 LSPosed 已启用或运动健康在线后再试。"
+                    } else {
+                        "未能保存流体云 / 实况窗开关状态。请确认 LSPosed 已启用或运动健康在线后再试。"
+                    }
+                    enable && !RomFamily.current().isHyperOs && scopeNow.frameworkConnected() && !scopeNow.umsGranted() ->
                         "已开启实况窗同步（支持 Android 实况通知）。如需同步小程序取餐码、美团/饿了么等 ColorOS 流体云，请点击下方「申请智慧服务作用域」。"
                     else -> null
                 },
@@ -663,7 +668,7 @@ internal object WatchLinkController {
                 pendingToggles = ui.pendingToggles - WatchLinkPrefs.KEY_GAME_FLASHBACK_ENABLED,
                 message = when {
                     !saved -> "未能保存游戏闪回开关状态。请确认 LSPosed 已启用或运动健康在线后再试。"
-                    enable && scopeNow.frameworkConnected() && !scopeNow.umsGranted() ->
+                    enable && !RomFamily.current().isHyperOs && scopeNow.frameworkConnected() && !scopeNow.umsGranted() ->
                         "已开启游戏闪回同步。建议点击下方「申请智慧服务作用域」以完整读取 ColorOS 流体云闪回。"
                     else -> null
                 },
@@ -765,7 +770,10 @@ internal object WatchLinkController {
                 healthHost = healthReply,
                 notifySilentFocusSaving = false,
                 pendingToggles = ui.pendingToggles - WatchLinkPrefs.KEY_NOTIFY_SILENT_FOCUS_ENABLED,
-                message = if (!saved) "未能保存禅定与专注静默推送开关状态。请确认 LSPosed 已启用或运动健康在线后再试。" else null,
+                message = if (!saved) {
+                    if (RomFamily.current().isHyperOs) "未能保存专注与就寝静默推送开关状态。请确认 LSPosed 已启用或运动健康在线后再试。"
+                    else "未能保存禅定与专注静默推送开关状态。请确认 LSPosed 已启用或运动健康在线后再试。"
+                } else null,
             )
             readChecks()
         }
@@ -1308,8 +1316,10 @@ internal object WatchLinkController {
                 pendingToggles = ui.pendingToggles - WatchLinkPrefs.KEY_WIFI_AUTO_SYNC_ENABLED,
                 message = when {
                     !saved -> "未能保存 Wi-Fi 自动同步开关状态。请确认 LSPosed 已启用或运动健康在线后再试。"
-                    enable && scopeNow.frameworkConnected() && !scopeNow.wirelessGranted() ->
-                        "已开启新 Wi-Fi 自动同步，请点击下方「申请无线设置作用域」以实现免 Root、免定位自动同步。"
+                    enable && scopeNow.frameworkConnected() && !scopeNow.wirelessGranted() -> {
+                        val scopeName = if (RomFamily.current().isHyperOs) "系统设置" else "无线设置"
+                        "已开启新 Wi-Fi 自动同步，请点击下方「申请${scopeName}作用域」以实现免 Root、免定位自动同步。"
+                    }
                     else -> null
                 },
             )
@@ -1354,7 +1364,7 @@ internal object WatchLinkController {
             val error = when (result.status()) {
                 RootWifiConfigReader.Status.OK -> null
                 RootWifiConfigReader.Status.EMPTY -> "未在系统配置中找到已保存的 Wi-Fi 网络。"
-                RootWifiConfigReader.Status.ROOT_DENIED -> "Root 授权被拒绝或不可用。请临时授予 WatchLink Root 权限后再试（同步完成后可随时收回）。"
+                RootWifiConfigReader.Status.ROOT_DENIED -> "Root 授权被拒绝或不可用。请临时授予 HyperWatchLink Root 权限后再试（同步完成后可随时收回）。"
                 RootWifiConfigReader.Status.FILE_UNAVAILABLE -> "未读取到系统 Wi-Fi 配置文件（/data/misc/apexdata/com.android.wifi/WifiConfigStore.xml）。"
                 RootWifiConfigReader.Status.PARSE_ERROR -> "系统 Wi-Fi 配置文件解析失败。"
                 RootWifiConfigReader.Status.TIMEOUT -> "读取系统 Wi-Fi 配置超时，请重试。"

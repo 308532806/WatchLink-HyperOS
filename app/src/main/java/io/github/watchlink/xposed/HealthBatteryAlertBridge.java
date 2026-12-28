@@ -59,7 +59,7 @@ final class HealthBatteryAlertBridge {
     private static final int REMINDER_STATUS_NORMAL = 15;
 
     private static final String CHANNEL_ID = "watchlink_battery_alerts";
-    private static final String CHANNEL_NAME = "WatchLink 电量提醒";
+    private static final String CHANNEL_NAME = "HyperWatchLink 电量提醒";
     private static final int NOTIFY_ID_WATCH_FULL = 0x574C4201;
     private static final int NOTIFY_ID_WATCH_LOW = 0x574C4202;
 
@@ -187,17 +187,24 @@ final class HealthBatteryAlertBridge {
                     } catch (RuntimeException ignored) {}
                 }
             };
-            for (String key : new String[]{
-                    SYS_REGULAR_LIMIT_SWITCH,
-                    SYS_REGULAR_LIMIT_LEVEL,
-                    SYS_REGULAR_LIMIT_STATUS,
-                    SYS_CHARGE_PROTECTION_STATE,
-                    SYS_SMART_CHARGE_STATUS,
-                    SYS_BYPASS_CHARGE_STATE
-            }) {
-                Uri uri = Settings.System.getUriFor(key);
+            if (rom == RomFamily.HYPEROS) {
+                Uri uri = Settings.Secure.getUriFor(SEC_HYPEROS_BYPASS_CHARGE_STATE);
                 if (uri != null) {
                     cr.registerContentObserver(uri, false, observer);
+                }
+            } else {
+                for (String key : new String[]{
+                        SYS_REGULAR_LIMIT_SWITCH,
+                        SYS_REGULAR_LIMIT_LEVEL,
+                        SYS_REGULAR_LIMIT_STATUS,
+                        SYS_CHARGE_PROTECTION_STATE,
+                        SYS_SMART_CHARGE_STATUS,
+                        SYS_BYPASS_CHARGE_STATE
+                }) {
+                    Uri uri = Settings.System.getUriFor(key);
+                    if (uri != null) {
+                        cr.registerContentObserver(uri, false, observer);
+                    }
                 }
             }
             chargeSettingsObserver = observer;

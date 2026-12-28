@@ -423,7 +423,7 @@ internal data class WatchLinkUiState(
             effectiveTimerEnabled,
             effectiveCalendarEnabled,
             effectiveLiveWindowEnabled,
-            effectiveGameFlashbackEnabled,
+            !RomFlags.hyperOs && effectiveGameFlashbackEnabled,
             effectiveNotifyMuteDndEnabled,
             effectiveNotifySilentPushEnabled,
             effectiveNotifySilentFocusEnabled,
@@ -440,21 +440,21 @@ internal data class WatchLinkUiState(
             effectiveWakeExitDndEnabled,
             effectiveSleepPauseMediaEnabled,
             effectiveSleepStopVideoEnabled,
-            effectiveMyDevicesCardEnabled,
+            !RomFlags.hyperOs && effectiveMyDevicesCardEnabled,
             effectiveWifiAutoEnabled,
         ).count { it } + purification.uiEnabledCount()
 }
 
 internal enum class WatchLinkPage(val title: String) {
-    HOME("WatchLink"),
+    HOME("HyperWatchLink"),
     REMINDERS("提醒同步"),
     LIVE("实况窗"),
     PURIFICATION("运动健康净化"),
     NOTIFICATIONS("通知管理"),
     SLEEP("入睡联动"),
     BATTERY("电量提醒"),
-    MY_DEVICES("设备与网络"),
-    WIFI("设备与网络"), // Retain the old route for activities restored after an update.
+    MY_DEVICES("Wi-Fi 同步"),
+    WIFI("Wi-Fi 同步"), // Retain the old route for activities restored after an update.
     WIFI_SYNC("批量同步 Wi-Fi"),
     DIAGNOSTICS("状态与诊断"),
     COMPATIBILITY("通道与兼容详情"),
@@ -634,7 +634,9 @@ internal fun WatchLinkScreen(
                                 onBatteryWatchChargeThreshold = onBatteryWatchChargeThreshold,
                             )
                             WatchLinkPage.MY_DEVICES, WatchLinkPage.WIFI -> {
-                                myDevicesPage(state, onMyDevicesCardEnable, onRequestMyDevicesScope)
+                                if (!RomFlags.hyperOs) {
+                                    myDevicesPage(state, onMyDevicesCardEnable, onRequestMyDevicesScope)
+                                }
                                 wifiPage(state, onWifiAutoEnable, onRequestWirelessScope, onSyncCurrentWifi,
                                     onOpenWifiBulk = { onOpenPage(WatchLinkPage.WIFI_SYNC) })
                             }
@@ -688,13 +690,13 @@ private fun LazyListScope.homePage(
     val groups = listOf(
         "消息与提醒" to listOf(
             WatchLinkPage.REMINDERS to "手机闹钟、倒计时与日历强提醒",
-            WatchLinkPage.LIVE to "流体云、实况通知与游戏闪回",
+            WatchLinkPage.LIVE to (if (RomFlags.hyperOs) "焦点通知、超级岛与实况通知" else "流体云、实况通知与游戏闪回"),
             WatchLinkPage.NOTIFICATIONS to "静默推送、防轰炸、同步清理与断连补发",
         ),
         "场景与系统" to listOf(
             WatchLinkPage.SLEEP to "入睡免打扰、暂停媒体与停止短视频",
             WatchLinkPage.BATTERY to "手机与手表充电、低电量双向提醒",
-            WatchLinkPage.MY_DEVICES to "设备空间手表卡片与 Wi-Fi 同步",
+            WatchLinkPage.WIFI to (if (RomFlags.hyperOs) "新连 Wi-Fi 自动同步与批量导入" else "设备空间手表卡片与 Wi-Fi 同步"),
             WatchLinkPage.PURIFICATION to "释放闲置进程与精简后台任务",
         ),
         "应用与诊断" to listOf(
@@ -932,8 +934,9 @@ private fun LazyListScope.livePage(
         }
     }
 
-    item("live-game-title") { SectionTitle("游戏闪回") }
-    item("live-game-card") {
+    if (!hyperOs) {
+        item("live-game-title") { SectionTitle("游戏闪回") }
+        item("live-game-card") {
         Card(Modifier.fillMaxWidth()) {
             SwitchRow("同步游戏闪回", gameSummary, gameEnabled, state.canToggleGameFlashback, onGameFlashbackEnable)
             ExpandableSection(visible = gameEnabled) {
@@ -998,6 +1001,7 @@ private fun LazyListScope.livePage(
                 }
             }
         }
+        }
     }
 }
 
@@ -1030,12 +1034,12 @@ private fun LazyListScope.notificationsPage(
     }
     val silentFocusSummary = when {
         !state.canToggleNotifySilentFocus -> "请先启用模块或打开运动健康"
-        RomFlags.hyperOs -> "开启勿扰或就寝模式时静默接收"
+        RomFlags.hyperOs -> "开启勿扰或小米时钟就寝模式时静默接收"
         else -> "开启禅定空间（含轻禅定）或专注模式时静默接收"
     }
     val silentGameSummary = when {
         !state.canToggleNotifySilentGame -> "请先启用模块或打开运动健康"
-        RomFlags.hyperOs -> "HyperOS 未提供可读的游戏前台系统状态，此项在 HyperOS 上不生效"
+        RomFlags.hyperOs -> "游戏在前台运行时普通通知静默，不影响来电与强提醒"
         else -> "游戏在前台运行时普通通知静默，游戏闪回不受影响"
     }
     val disconnectStageSummary = when {
@@ -1067,7 +1071,7 @@ private fun LazyListScope.notificationsPage(
             )
             HorizontalDivider()
             SwitchRow(
-                "禅定与专注时静默",
+                if (RomFlags.hyperOs) "专注与就寝时静默" else "禅定与专注时静默",
                 silentFocusSummary,
                 silentFocusEnabled,
                 state.canToggleNotifySilentFocus,
@@ -1389,7 +1393,7 @@ private fun LazyListScope.batteryPage(
 
     val phoneFullSummary = when {
         !state.canToggleBatteryPhoneFullWatch -> "请先启用模块或打开运动健康"
-        RomFlags.hyperOs -> "手机完全充满时提醒手表，遵循静默推送规则（HyperOS 无 ColorOS 自定义充电上限读取）"
+        RomFlags.hyperOs -> "手机完全充满时提醒手表（旁路供电状态不触发），遵循静默推送规则"
         else -> "手机完全充满或达到 ColorOS 充电上限时提醒手表（智能充电保护暂缓与旁路供电不触发），遵循静默推送规则"
     }
     val phoneLowSummary = when {
@@ -1696,10 +1700,11 @@ private fun LazyListScope.wifiPage(
     val trusted = checks == null || checks.wirelessTrusted
     val needsScope = enabled && trusted && scope?.frameworkConnected() == true && !scope.wirelessGranted()
 
+    val settingsLabel = if (RomFlags.hyperOs) "系统设置" else "无线设置"
     val autoSummary = when {
-        !trusted -> "未检测到无线设置"
+        !trusted -> "未检测到$settingsLabel"
         !state.canToggleWifiAuto -> "请先启用模块或打开运动健康"
-        needsScope -> "需授权「无线设置」作用域"
+        needsScope -> "需授权「$settingsLabel」作用域"
         else -> "手机连入新网络时免 Root 自动同步到手表"
     }
 
@@ -1710,9 +1715,9 @@ private fun LazyListScope.wifiPage(
             ExpandableSection(visible = needsScope) {
                 HorizontalDivider()
                 if (scope?.requestPending() == true) {
-                    BasicComponent(title = "等待 LSPosed 授权", summary = "请在弹窗中同意「无线设置」")
+                    BasicComponent(title = "等待 LSPosed 授权", summary = "请在弹窗中同意「$settingsLabel」")
                 } else {
-                    Menu("申请无线设置作用域", "无需定位权限即可读取当前已连接网络", onRequestWirelessScope)
+                    Menu("申请${settingsLabel}作用域", "无需定位权限即可读取当前已连接网络", onRequestWirelessScope)
                 }
             }
             val showManualSync = !needsScope && trusted && health?.reachable() == true
@@ -2049,11 +2054,20 @@ private fun LazyListScope.diagnosticsPage(
     }
 }
 
-private val diagnosticHosts = listOf(
-    TargetProfile.HEALTH to "华为运动健康", TargetProfile.CLOCK to "系统时钟",
-    TargetProfile.CALENDAR to "系统日历", TargetProfile.UMS to "智慧服务",
-    TargetProfile.MY_DEVICES to "设备空间", TargetProfile.WIRELESS_SETTINGS to "无线设置",
-)
+private val diagnosticHosts: List<Pair<TargetProfile, String>> = if (RomFlags.hyperOs) {
+    listOf(
+        TargetProfile.HEALTH to "华为运动健康",
+        TargetProfile.CLOCK to "系统时钟",
+        TargetProfile.CALENDAR to "系统日历",
+        TargetProfile.WIRELESS_SETTINGS to "系统设置",
+    )
+} else {
+    listOf(
+        TargetProfile.HEALTH to "华为运动健康", TargetProfile.CLOCK to "系统时钟",
+        TargetProfile.CALENDAR to "系统日历", TargetProfile.UMS to "智慧服务",
+        TargetProfile.MY_DEVICES to "设备空间", TargetProfile.WIRELESS_SETTINGS to "无线设置",
+    )
+}
 
 private fun scopeGranted(scope: ModuleScope.View, target: TargetProfile): Boolean = when (target) {
     TargetProfile.HEALTH -> scope.healthGranted()
@@ -2212,7 +2226,7 @@ private fun ScopeActions(
     val guidance = when {
         scope?.requestPending() == true -> "请在 LSPosed 弹窗中同意「系统时钟」与「华为运动健康」。"
         scope?.requestResult() == "DENIED" -> "上次申请未通过，可重试或在 LSPosed 中手动勾选。"
-        scope?.frameworkConnected() != true -> "请在 LSPosed 启用 WatchLink，并勾选「系统时钟」与「华为运动健康」。"
+        scope?.frameworkConnected() != true -> "请在 LSPosed 启用 HyperWatchLink，并勾选「系统时钟」与「华为运动健康」。"
         scope.configured() -> "作用域已勾选，请重启未生效的宿主后返回刷新。"
         else -> "自动向 LSPosed 申请「系统时钟」与「华为运动健康」作用域。"
     }
@@ -2234,20 +2248,30 @@ private fun ScopeActions(
 }
 
 private fun LazyListScope.guidePage() {
-    val groups = listOf(
-        "快速上手" to listOf(
-            "1. 勾选作用域" to "在 LSPosed 中启用 WatchLink，按需勾选对应宿主（也可在「状态与诊断」中直接申请）",
-            "2. 生效与热重载" to "首次勾选后重启已勾选宿主；后续模块更新可在「状态与诊断」一键热重载",
-            "3. 按需开启功能" to "所有功能默认关闭，配置完成后可直接关闭应用",
-        ),
-        "作用域对应功能" to listOf(
+    val scopeGuide = if (RomFlags.hyperOs) {
+        listOf(
+            "系统时钟" to "手机闹钟、倒计时双向同步",
+            "华为运动健康" to "表端通信、焦点通知与实况窗、通知管理、电量提醒、入睡联动、后台净化",
+            "系统日历" to "日程与待办强提醒同步",
+            "系统设置" to "新连 Wi-Fi 免 Root 自动同步",
+        )
+    } else {
+        listOf(
             "系统时钟" to "手机闹钟、倒计时双向同步",
             "华为运动健康" to "表端通信、通知管理、电量提醒、入睡联动、后台净化",
             "系统日历" to "日程与待办强提醒同步",
             "智慧服务" to "ColorOS 流体云与游戏闪回同步",
             "设备空间" to "设备空间卡片、桌面卡片与控制中心手表磁贴",
             "无线设置" to "新连 Wi-Fi 免 Root 自动同步",
+        )
+    }
+    val groups = listOf(
+        "快速上手" to listOf(
+            "1. 勾选作用域" to "在 LSPosed 中启用 HyperWatchLink，按需勾选对应宿主（也可在「状态与诊断」中直接申请）",
+            "2. 生效与热重载" to "首次勾选后重启已勾选宿主；后续模块更新可在「状态与诊断」一键热重载",
+            "3. 按需开启功能" to "所有功能默认关闭，配置完成后可直接关闭应用",
         ),
+        "作用域对应功能" to scopeGuide,
         "排查建议" to listOf(
             "未能同步" to "确认华为运动健康后台正常且手表保持连接，可在「状态与诊断」发送测试提醒验证链路",
             "后台净化生效" to "修改净化开关后需停止华为运动健康，建议全部开启后重启手机一次",
@@ -2546,7 +2570,7 @@ private fun liveSupportSimple(health: HealthHostControl.Reply?): String = when {
 
 private fun liveResultSimple(result: String?, source: String?): String {
     val src = when (source) {
-        "UMS" -> "流体云"
+        "UMS" -> if (RomFlags.hyperOs) "焦点通知" else "流体云"
         "DAEMON" -> "实况通知"
         "CLOCK_TIMER" -> "倒计时"
         "TEST" -> "实况测试"
@@ -2670,7 +2694,7 @@ private fun wifiResultSimple(result: String?, source: String?): String {
         "WATCH_DISCONNECTED" -> "手表未连接"
         "UNSUPPORTED_WATCH" -> "手表不支持"
         "UNSUPPORTED_NETWORK" -> "不支持的网络类型"
-        "WIRELESS_UNANSWERED" -> "无线设置未应答"
+        "WIRELESS_UNANSWERED" -> if (RomFlags.hyperOs) "系统设置未应答" else "无线设置未应答"
         "NOT_CONNECTED" -> "当前未连接 Wi-Fi"
         "DISABLED" -> "自动同步已关闭"
         "DIRECT_UNAVAILABLE" -> "直发通道未就绪"
@@ -3000,7 +3024,7 @@ private fun LazyListScope.purificationPage(
             }
             if (!canSave && !state.purificationSaving) {
                 HorizontalDivider()
-                BasicComponent(title = "远程配置暂不可用", summary = "请确认 LSPosed 已启用 WatchLink 并勾选华为运动健康")
+                BasicComponent(title = "远程配置暂不可用", summary = "请确认 LSPosed 已启用 HyperWatchLink 并勾选华为运动健康")
             }
         }
     }

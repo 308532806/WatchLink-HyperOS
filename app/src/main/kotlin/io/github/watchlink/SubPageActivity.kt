@@ -10,7 +10,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import io.github.watchlink.ui.WatchLinkPage
 
 /**
- * Hosts WatchLink sub-pages in a dedicated Activity so Android / ColorOS natively drives
+ * Hosts HyperWatchLink sub-pages in a dedicated Activity so Android / HyperOS natively drives
  * TYPE_CROSS_ACTIVITY predictive back previews back to the previous page.
  */
 class SubPageActivity : ComponentActivity() {
