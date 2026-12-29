@@ -102,11 +102,19 @@ public final class DiagnosticJournal {
         }
         // Coalesce bursts of diagnostic events into a single AtomicFile read/write/fsync.
         // snapshot() flushes synchronously, so exports never miss queued events.
-        IO.schedule(() -> {
+        if (IO.isShutdown()) {
             synchronized (pending) { scheduled = false; }
-            try { flush(); }
-            catch (IOException | RuntimeException unavailable) { Log.w("WatchLink", "DIAGNOSTIC_STORAGE_UNAVAILABLE"); }
-        }, FLUSH_DEBOUNCE_MS, TimeUnit.MILLISECONDS);
+            return;
+        }
+        try {
+            IO.schedule(() -> {
+                synchronized (pending) { scheduled = false; }
+                try { flush(); }
+                catch (IOException | RuntimeException unavailable) { Log.w("WatchLink", "DIAGNOSTIC_STORAGE_UNAVAILABLE"); }
+            }, FLUSH_DEBOUNCE_MS, TimeUnit.MILLISECONDS);
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+            synchronized (pending) { scheduled = false; }
+        }
     }
 
     static String snapshot() throws IOException {
@@ -138,7 +146,21 @@ public final class DiagnosticJournal {
         return out.toString();
     }
 
-    static void onWorker(Runnable task) { IO.execute(task); }
+    public static synchronized void shutdown() {
+        DiagnosticJournal store = current;
+        current = null;
+        if (store != null) {
+            try { store.flush(); }
+            catch (IOException | RuntimeException ignored) {}
+        }
+        IO.shutdownNow();
+    }
+
+    static void onWorker(Runnable task) {
+        if (IO.isShutdown()) return;
+        try { IO.execute(task); }
+        catch (java.util.concurrent.RejectedExecutionException ignored) {}
+    }
 
     private synchronized String flush() throws IOException {
         ArrayDeque<String> rows;

@@ -113,7 +113,7 @@ internal object WatchLinkController {
                 val activeTest = ui.healthHost?.testState() in setOf(
                     "SENDING", "SENT", "SENT_DIRECT", "SERVICE_RECEIVED", "OUTBOUND",
                 ) || ui.healthHost?.liveTestState() in setOf("OPENED", "UPDATED")
-                delay(if (activeTest) 1500L else 5000L)
+                delay(if (activeTest) 1500L else 15_000L)
                 refreshAll(forceScope = false)
             }
         }

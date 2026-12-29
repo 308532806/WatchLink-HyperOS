@@ -55,7 +55,11 @@ public final class WatchLinkModule extends XposedModule {
         if (base.startsWith("cards")) return "CARDS";
         if (base.startsWith("remote")) return "REMOTE";
         if (base.startsWith("widget")) return "WIDGET";
-        return "main".equals(base) || base.isEmpty() ? "CLOCK" : "AUXILIARY";
+        if ("main".equals(base) || base.isEmpty()) {
+            TargetProfile profile = TargetProfile.fromPackage(processName);
+            return profile != null ? profile.name() : "main";
+        }
+        return "AUXILIARY";
     }
 
     @Override public void onPackageReady(PackageReadyParam param) {
@@ -235,6 +239,7 @@ public final class WatchLinkModule extends XposedModule {
                 hostLoader,
                 hostSources
         });
+        io.github.watchlink.diagnostics.DiagnosticJournal.shutdown();
         return true;
     }
 

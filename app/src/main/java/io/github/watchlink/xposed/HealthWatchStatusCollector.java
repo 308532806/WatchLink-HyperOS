@@ -46,7 +46,7 @@ final class HealthWatchStatusCollector {
     /** Exact 1/8 getBattery TLV payload verified from Health Lnak.b (tag 0x01, len 0x00). */
     static final byte[] BATTERY_QUERY_PAYLOAD = new byte[]{0x01, 0x00};
 
-    private static final long BATTERY_STALE_MS = 60_000L;
+    private static final long BATTERY_STALE_MS = 300_000L;
     private static final long BATTERY_QUERY_COOLDOWN_MS = 15_000L;
     private static final long BATTERY_QUERY_WAIT_MS = 1_200L;
 
