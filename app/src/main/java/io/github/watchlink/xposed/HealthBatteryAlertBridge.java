@@ -91,6 +91,14 @@ final class HealthBatteryAlertBridge {
     private ScheduledFuture<?> pendingSustainCheck;
     private volatile boolean installed;
     private volatile Intent lastBatteryIntent;
+    private boolean lastDispatchedValid;
+    private int lastDispatchedLevel = -1;
+    private int lastDispatchedPlugged = -1;
+    private int lastDispatchedStatus = -1;
+    private boolean lastDispatchedOverheat;
+    private boolean lastDispatchedFullEnabled;
+    private boolean lastDispatchedLowEnabled;
+    private int lastDispatchedLowThreshold = -1;
 
     HealthBatteryAlertBridge(Context app,
                              HostSettings settings,
@@ -126,6 +134,9 @@ final class HealthBatteryAlertBridge {
             chargeSettingsObserver = null;
         }
         lastBatteryIntent = null;
+        synchronized (this) {
+            lastDispatchedValid = false;
+        }
     }
 
     /** Called on worker thread whenever HealthWatchStatusCollector publishes a watch status update. */
@@ -154,6 +165,7 @@ final class HealthBatteryAlertBridge {
                     if (!installed || intent == null) return;
                     if (!Intent.ACTION_BATTERY_CHANGED.equals(intent.getAction())) return;
                     lastBatteryIntent = intent;
+                    if (!shouldDispatchBatteryBroadcast(intent)) return;
                     try {
                         worker.execute(() -> evaluatePhoneBatteryLocked(intent));
                     } catch (RuntimeException ignored) {}
@@ -163,9 +175,11 @@ final class HealthBatteryAlertBridge {
             batteryReceiver = receiver;
             if (sticky != null) {
                 lastBatteryIntent = sticky;
-                try {
-                    worker.execute(() -> evaluatePhoneBatteryLocked(sticky));
-                } catch (RuntimeException ignored) {}
+                if (shouldDispatchBatteryBroadcast(sticky)) {
+                    try {
+                        worker.execute(() -> evaluatePhoneBatteryLocked(sticky));
+                    } catch (RuntimeException ignored) {}
+                }
             }
         } catch (RuntimeException err) {
             ProbeLog.failure("HEALTH_BATTERY_ALERT_DEGRADED", err);
@@ -237,6 +251,49 @@ final class HealthBatteryAlertBridge {
             }
         } catch (Throwable ignored) {
             // Optional deduplication hook; watch-full still functions cleanly without it.
+        }
+    }
+
+    /** Filters temperature/voltage-only ticks and disabled-switch broadcasts before waking the worker. */
+    private boolean shouldDispatchBatteryBroadcast(Intent intent) {
+        boolean fullEnabled = settings.isBatteryPhoneFullWatchEnabled();
+        boolean lowEnabled = settings.isBatteryPhoneLowWatchEnabled();
+        if (!fullEnabled && !lowEnabled) {
+            synchronized (this) {
+                if (!lastDispatchedValid) return false;
+                lastDispatchedValid = false;
+            }
+            return true; // Run once to cancel any pending sustain timer.
+        }
+        int rawLevel = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+        int scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
+        if (rawLevel < 0 || scale <= 0) return false;
+        int level = Math.max(0, Math.min(100, (rawLevel * 100) / scale));
+        int plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0);
+        int status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, BatteryAlertPolicy.STATUS_UNKNOWN);
+        boolean overheat = intent.getIntExtra(BatteryManager.EXTRA_HEALTH, BatteryManager.BATTERY_HEALTH_UNKNOWN)
+                == BatteryManager.BATTERY_HEALTH_OVERHEAT;
+        int lowThreshold = settings.batteryPhoneLowThreshold();
+        synchronized (this) {
+            if (lastDispatchedValid
+                    && lastDispatchedLevel == level
+                    && lastDispatchedPlugged == plugged
+                    && lastDispatchedStatus == status
+                    && lastDispatchedOverheat == overheat
+                    && lastDispatchedFullEnabled == fullEnabled
+                    && lastDispatchedLowEnabled == lowEnabled
+                    && lastDispatchedLowThreshold == lowThreshold) {
+                return false;
+            }
+            lastDispatchedValid = true;
+            lastDispatchedLevel = level;
+            lastDispatchedPlugged = plugged;
+            lastDispatchedStatus = status;
+            lastDispatchedOverheat = overheat;
+            lastDispatchedFullEnabled = fullEnabled;
+            lastDispatchedLowEnabled = lowEnabled;
+            lastDispatchedLowThreshold = lowThreshold;
+            return true;
         }
     }
 

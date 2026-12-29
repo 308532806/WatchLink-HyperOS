@@ -36,10 +36,13 @@ final class HostStartupCapture {
         HostStartupCapture capture = new HostStartupCapture(module, loader);
         try {
             switch (profile) {
-                case CALENDAR -> capture.calendar();
-                // The clock and UMS/focus captures are ColorOS-shaped (TimerFloatingViewService,
-                // pantanal CardIdentify). On Xiaomi they would fail and, worse, run before the
-                // adapter is even reached, so they are skipped instead of throwing.
+                // Calendar (m9.k) and Clock (TimerFloatingViewService) early captures are
+                // ColorOS-shaped. On HyperOS those classes do not exist, so skip them cleanly
+                // instead of logging a ClassNotFoundException on every launch.
+                case CALENDAR -> {
+                    if (RomFamily.current() == RomFamily.HYPEROS) return null;
+                    capture.calendar();
+                }
                 case CLOCK -> {
                     if (RomFamily.current() == RomFamily.HYPEROS) return null;
                     capture.timer();

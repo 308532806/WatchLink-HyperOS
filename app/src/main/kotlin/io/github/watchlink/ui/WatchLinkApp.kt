@@ -2195,15 +2195,15 @@ private fun LazyListScope.runtimeOverview(state: WatchLinkUiState, onHotReload: 
             BasicComponent(title = "手表状态", summary = watchStateSimple(state.healthHost))
             HorizontalDivider()
             BasicComponent(title = "运行环境", summary = frameworkSummaryText(scope) +
-                if (scope?.remotePrefsSupported() == true) " · 远程配置已启用" else " · 远程配置不可用")
+                if (scope?.remotePrefsSupported() == true) "\n远程配置已启用" else "\n远程配置不可用")
             HorizontalDivider()
             BasicComponent(
                 title = "热重载宿主",
                 summary = when {
                     scope?.supportsApi102() != true -> "当前框架不支持热重载，请手动重启宿主。"
                     !scope.canHotReloadAny() -> "暂无运行中的可热重载宿主。"
-                    scope.hasStaleTarget() -> "检测到旧版本宿主，点击即可热重载（响铃中自动延后）。"
-                    else -> "手动重载运行中宿主（响铃中自动延后）"
+                    scope.hasStaleTarget() -> "检测到旧版本宿主，点击热重载（响铃时延后）"
+                    else -> "重载运行中宿主，响铃时自动延后"
                 },
                 endActions = {
                     TextButton(
@@ -2653,7 +2653,7 @@ private fun liveTestStateSummary(state: String, mode: String): String = when (st
 
 /** Summary for the Taobao-style food-delivery replay; shares the live-test state with the generic one. */
 private fun takeoutTestStateSummary(state: String, mode: String): String = when (state) {
-    "IDLE" -> "模拟淘宝外卖焦点通知（正文含 <font> 标签）走完整解析链路：应显示纯文本并完整到尾，6 秒后更新、14 秒关闭。"
+    "IDLE" -> "发送模拟淘宝外卖焦点通知，验证富文本解析与进度更新（6 秒更新，14 秒关闭）。"
     "OPENED" -> "已发送第一段外卖实况（${dispatchModeText(mode)}），6 秒后更新为送达状态…"
     "UPDATED" -> "已更新为送达状态，即将自动关闭…"
     "CLOSED" -> "外卖实况测试已完成并关闭（${dispatchModeText(mode)}）。"
@@ -2938,7 +2938,7 @@ private fun actionSourceText(source: String?): String = when (source) {
 }
 
 private fun testStateSummary(state: String, mode: String, actionSource: String): String = when (state) {
-    "IDLE" -> "发送独立「WatchLink 测试」强提醒，验证弹窗与停止/延后按键回传。"
+    "IDLE" -> "发送独立「HyperWatchLink 测试」强提醒，验证弹窗与停止/延后按键回传。"
     "SENDING" -> "正在发送测试提醒…"
     "SENT" -> "已提交至运动健康原生服务，等待手表响铃…"
     "SENT_DIRECT" -> "已通过 SDK 直发提交，等待手表响铃…"
@@ -3060,6 +3060,13 @@ private fun LazyListScope.purificationPage(
             if (versionMismatch) {
                 HorizontalDivider()
                 BasicComponent(title = "版本提示", summary = "当前运动健康 $healthVersion 与实测基线 ${HealthPurificationConfig.VERIFIED_HEALTH_VERSION} 不同，将按接口逐项检查兼容")
+            }
+            if (RomFamily.current().isHyperOs) {
+                HorizontalDivider()
+                BasicComponent(
+                    title = "防断连与省电建议",
+                    summary = "建议开启全部 4 项净化；在小米多任务界面锁定华为运动健康，并在应用信息中开启自启动与无限制省电，可防止划卡清后台导致手表断连。",
+                )
             }
             if (!canSave && !state.purificationSaving) {
                 HorizontalDivider()

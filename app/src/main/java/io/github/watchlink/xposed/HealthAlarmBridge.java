@@ -241,6 +241,7 @@ final class HealthAlarmBridge extends BroadcastReceiver {
     }
 
     private void registerMyDevicesPullReceiver() {
+        if (RomFamily.current() == RomFamily.HYPEROS) return;
         try {
             BroadcastReceiver r = new BroadcastReceiver() {
                 @Override public void onReceive(Context context, Intent intent) {
