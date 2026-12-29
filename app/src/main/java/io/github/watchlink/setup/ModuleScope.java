@@ -128,6 +128,15 @@ public final class ModuleScope {
         public Boolean remoteSleepStopVideoEnabled() { return settings.toggle(WatchLinkPrefs.KEY_SLEEP_STOP_VIDEO_ENABLED); }
         public Boolean remoteMyDevicesCardEnabled() { return settings.toggle(WatchLinkPrefs.KEY_MYDEVICES_CARD_ENABLED); }
         public Boolean remoteRawCommandDebugEnabled() { return settings.toggle(WatchLinkPrefs.KEY_RAW_COMMAND_DEBUG); }
+        public Boolean remoteWatchFaceForceTrialEnabled() { return settings.toggle(WatchLinkPrefs.KEY_WATCHFACE_FORCE_TRIAL_ENABLED); }
+        public Boolean remoteWatchFaceDumpEnabled() { return settings.toggle(WatchLinkPrefs.KEY_WATCHFACE_DUMP_ENABLED); }
+        public Boolean remoteWatchFaceAutoInstallEnabled() { return settings.toggle(WatchLinkPrefs.KEY_WATCHFACE_AUTO_INSTALL_ENABLED); }
+        public Boolean remoteWatchFaceFastInstallEnabled() { return settings.toggle(WatchLinkPrefs.KEY_WATCHFACE_FAST_INSTALL_ENABLED); }
+        public Boolean remoteWatchFaceNotifyEnabled() { return settings.toggle(WatchLinkPrefs.KEY_WATCHFACE_NOTIFY_ENABLED); }
+        public String remoteWatchFaceDumpDir() {
+            String value = settings.string(WatchLinkPrefs.KEY_WATCHFACE_DUMP_DIR);
+            return value == null ? null : value.trim();
+        }
         public Integer remoteGameFlashbackLeadSec() {
             Integer value = settings.integer(WatchLinkPrefs.KEY_GAME_FLASHBACK_LEAD_SEC);
             return value == null ? null : WatchLinkPrefs.clampGameFlashbackLeadSec(value);
@@ -589,6 +598,64 @@ public final class ModuleScope {
     /** Persists the opt-in ADB raw watch command debug toggle to LSPosed RemotePreferences. */
     public static void writeRemoteRawCommandDebugEnabled(boolean enabled, Consumer<Boolean> callback) {
         writeRemoteBoolean(WatchLinkPrefs.KEY_RAW_COMMAND_DEBUG, enabled, callback);
+    }
+
+    /** Persists the force-trial switch for Huawei Health watch-face market. */
+    public static void writeRemoteWatchFaceForceTrialEnabled(boolean enabled, Consumer<Boolean> callback) {
+        writeRemoteBoolean(WatchLinkPrefs.KEY_WATCHFACE_FORCE_TRIAL_ENABLED, enabled, callback);
+    }
+
+    /** Persists the trial/installed watch-face auto-save switch. */
+    public static void writeRemoteWatchFaceDumpEnabled(boolean enabled, Consumer<Boolean> callback) {
+        writeRemoteBoolean(WatchLinkPrefs.KEY_WATCHFACE_DUMP_ENABLED, enabled, callback);
+    }
+
+    /** Persists the designer-channel auto local-install switch after trial capture. */
+    public static void writeRemoteWatchFaceAutoInstallEnabled(boolean enabled, Consumer<Boolean> callback) {
+        writeRemoteBoolean(WatchLinkPrefs.KEY_WATCHFACE_AUTO_INSTALL_ENABLED, enabled, callback);
+    }
+
+    /** Persists the experimental fast local-install switch that skips trial transfer. */
+    public static void writeRemoteWatchFaceFastInstallEnabled(boolean enabled, Consumer<Boolean> callback) {
+        writeRemoteBoolean(WatchLinkPrefs.KEY_WATCHFACE_FAST_INSTALL_ENABLED, enabled, callback);
+    }
+
+    /** Persists the lightweight toast notification toggle for watch-face save/install events. */
+    public static void writeRemoteWatchFaceNotifyEnabled(boolean enabled, Consumer<Boolean> callback) {
+        writeRemoteBoolean(WatchLinkPrefs.KEY_WATCHFACE_NOTIFY_ENABLED, enabled, callback);
+    }
+
+    /** Persists the SAF tree URI selected by WatchLink's folder picker. */
+    public static void writeRemoteWatchFaceDumpDir(String uri, Consumer<Boolean> callback) {
+        String normalized = uri == null ? "" : uri.trim();
+        writeRemoteString(WatchLinkPrefs.KEY_WATCHFACE_DUMP_DIR, normalized, callback);
+    }
+
+    private static void writeRemoteString(String key, String value, Consumer<Boolean> callback) {
+        worker.execute(() -> {
+            listen();
+            boolean written = false;
+            XposedService service = framework;
+            if (service != null && supportsRemote(service)) {
+                try {
+                    SharedPreferences prefs = service.getRemotePreferences(WatchLinkPrefs.GROUP);
+                    written = prefs.edit()
+                            .putString(key, value)
+                            .putLong(WatchLinkPrefs.KEY_UPDATED_AT, System.currentTimeMillis())
+                            .commit();
+                    if (written) {
+                        remotePrefsSupported = true;
+                        remoteSettings = remoteSettings.withValues(Map.of(key, value));
+                        ProbeLog.info("REMOTE_PREFS_SAVED");
+                        publish();
+                    }
+                } catch (RuntimeException error) {
+                    ProbeLog.failure("REMOTE_PREFS_WRITE_FAILED", error);
+                }
+            }
+            boolean ok = written;
+            new Handler(Looper.getMainLooper()).post(() -> callback.accept(ok));
+        });
     }
 
     public static void writeTimerOption(String key, boolean enabled, Consumer<Boolean> callback) {

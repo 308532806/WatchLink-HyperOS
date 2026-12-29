@@ -60,7 +60,6 @@ import kotlin.coroutines.resume
 internal object WatchLinkController {
     private const val UI_PREFS_NAME = "watchlink_ui_prefs_v1"
     private const val KEY_INTERFACE_STYLE = "interface_style"
-    private const val KEY_PREDICTIVE_BACK_ENABLED = "predictive_back_enabled"
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -82,7 +81,6 @@ internal object WatchLinkController {
             appContext = context.applicationContext
             val uiPrefs = appContext.getSharedPreferences(UI_PREFS_NAME, Context.MODE_PRIVATE)
             ui = ui.copy(
-                predictiveBackEnabled = uiPrefs.getBoolean(KEY_PREDICTIVE_BACK_ENABLED, true),
                 interfaceStyle = InterfaceStyle.fromPreference(uiPrefs.getString(KEY_INTERFACE_STYLE, null)),
             )
             initialized = true
@@ -134,14 +132,6 @@ internal object WatchLinkController {
         appContext.getSharedPreferences(UI_PREFS_NAME, Context.MODE_PRIVATE)
             .edit().putString(KEY_INTERFACE_STYLE, style.preferenceValue).apply()
         ui = ui.copy(interfaceStyle = style)
-    }
-
-    fun setPredictiveBackEnabled(enable: Boolean) {
-        appContext.getSharedPreferences(UI_PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean(KEY_PREDICTIVE_BACK_ENABLED, enable)
-            .apply()
-        ui = ui.copy(predictiveBackEnabled = enable)
     }
 
     private suspend fun refreshAll(forceScope: Boolean) {
@@ -382,6 +372,48 @@ internal object WatchLinkController {
             }
         }
 
+    private suspend fun writeRemoteWatchFaceForceTrialEnabled(enabled: Boolean): Boolean =
+        suspendCancellableCoroutine { continuation ->
+            ModuleScope.writeRemoteWatchFaceForceTrialEnabled(enabled) { ok ->
+                if (continuation.isActive) continuation.resume(ok)
+            }
+        }
+
+    private suspend fun writeRemoteWatchFaceDumpEnabled(enabled: Boolean): Boolean =
+        suspendCancellableCoroutine { continuation ->
+            ModuleScope.writeRemoteWatchFaceDumpEnabled(enabled) { ok ->
+                if (continuation.isActive) continuation.resume(ok)
+            }
+        }
+
+    private suspend fun writeRemoteWatchFaceAutoInstallEnabled(enabled: Boolean): Boolean =
+        suspendCancellableCoroutine { continuation ->
+            ModuleScope.writeRemoteWatchFaceAutoInstallEnabled(enabled) { ok ->
+                if (continuation.isActive) continuation.resume(ok)
+            }
+        }
+
+    private suspend fun writeRemoteWatchFaceFastInstallEnabled(enabled: Boolean): Boolean =
+        suspendCancellableCoroutine { continuation ->
+            ModuleScope.writeRemoteWatchFaceFastInstallEnabled(enabled) { ok ->
+                if (continuation.isActive) continuation.resume(ok)
+            }
+        }
+
+    private suspend fun writeRemoteWatchFaceNotifyEnabled(enabled: Boolean): Boolean =
+        suspendCancellableCoroutine { continuation ->
+            ModuleScope.writeRemoteWatchFaceNotifyEnabled(enabled) { ok ->
+                if (continuation.isActive) continuation.resume(ok)
+            }
+        }
+
+    private suspend fun writeRemoteWatchFaceDumpDir(uri: String): Boolean =
+        suspendCancellableCoroutine { continuation ->
+            ModuleScope.writeRemoteWatchFaceDumpDir(uri) { ok ->
+                if (continuation.isActive) continuation.resume(ok)
+            }
+        }
+
     private suspend fun syncOneWifi(record: WifiNetworkRecord, force: Boolean): WifiSyncWire.SyncResult =
         suspendCancellableCoroutine { continuation ->
             WifiSyncWire.sendSyncOne(appContext, record, force) { result ->
@@ -400,7 +432,7 @@ internal object WatchLinkController {
         ui.saving || ui.timerSaving || ui.calendarSaving || ui.wifiAutoSaving || ui.liveWindowSaving
             || ui.gameFlashbackSaving || ui.notifyMuteDndSaving || ui.notifySilentPushSaving
             || ui.notifySilentFocusSaving || ui.notifySilentGameSaving || ui.wechatSilentTakeoverSaving
-            || ui.notifyRemovalSyncSaving || ui.purificationSaving || ui.notifyDisconnectStageSaving || ui.notifyBurstThrottleSaving
+            || ui.notifyRemovalSyncSaving || ui.purificationSaving || ui.watchFaceSaving || ui.notifyDisconnectStageSaving || ui.notifyBurstThrottleSaving
             || ui.batteryPhoneFullWatchSaving || ui.batteryPhoneLowWatchSaving
             || ui.batteryWatchFullPhoneSaving || ui.batteryWatchLowPhoneSaving
             || ui.sleepAutoDndSaving || ui.wakeExitDndSaving || ui.sleepPauseMediaSaving
@@ -643,6 +675,157 @@ internal object WatchLinkController {
                 )
             } finally {
                 ui = ui.copy(purificationSaving = false, pendingToggles = ui.pendingToggles - pending.keys)
+            }
+        }
+    }
+
+    fun setWatchFaceForceTrialEnabled(enable: Boolean) {
+        if (ui.watchFaceSaving) return
+        val key = WatchLinkPrefs.KEY_WATCHFACE_FORCE_TRIAL_ENABLED
+        ++switchRevision
+        ui = ui.copy(
+            watchFaceSaving = true,
+            pendingToggles = ui.pendingToggles + (key to enable),
+            message = null,
+        )
+        scope.launch {
+            try {
+                val saved = writeRemoteWatchFaceForceTrialEnabled(enable)
+                ui = ui.copy(
+                    scope = ModuleScope.inspect(),
+                    message = if (saved) null else "未能保存强制试用开关。请确认 LSPosed 远程配置可用。",
+                )
+            } finally {
+                ui = ui.copy(watchFaceSaving = false, pendingToggles = ui.pendingToggles - key)
+            }
+        }
+    }
+
+    fun setWatchFaceDumpEnabled(enable: Boolean) {
+        if (ui.watchFaceSaving) return
+        val key = WatchLinkPrefs.KEY_WATCHFACE_DUMP_ENABLED
+        ++switchRevision
+        ui = ui.copy(
+            watchFaceSaving = true,
+            pendingToggles = ui.pendingToggles + (key to enable),
+            message = null,
+        )
+        scope.launch {
+            try {
+                val saved = writeRemoteWatchFaceDumpEnabled(enable)
+                val scopeNow = ModuleScope.inspect()
+                ui = ui.copy(
+                    scope = scopeNow,
+                    message = when {
+                        !saved -> "未能保存表盘自动保存开关。请确认 LSPosed 远程配置可用。"
+                        enable && scopeNow.remoteWatchFaceDumpDir().isNullOrBlank() -> "已开启，请继续选择表盘保存文件夹。"
+                        else -> null
+                    },
+                )
+            } finally {
+                ui = ui.copy(watchFaceSaving = false, pendingToggles = ui.pendingToggles - key)
+            }
+        }
+    }
+
+    fun setWatchFaceAutoInstallEnabled(enable: Boolean) {
+        if (ui.watchFaceSaving) return
+        val key = WatchLinkPrefs.KEY_WATCHFACE_AUTO_INSTALL_ENABLED
+        ++switchRevision
+        ui = ui.copy(
+            watchFaceSaving = true,
+            pendingToggles = ui.pendingToggles + (key to enable),
+            message = null,
+        )
+        scope.launch {
+            try {
+                val saved = writeRemoteWatchFaceAutoInstallEnabled(enable)
+                ui = ui.copy(
+                    scope = ModuleScope.inspect(),
+                    message = if (saved) null else "未能保存自动本地安装开关。请确认 LSPosed 远程配置可用。",
+                )
+            } finally {
+                ui = ui.copy(watchFaceSaving = false, pendingToggles = ui.pendingToggles - key)
+            }
+        }
+    }
+
+    fun setWatchFaceFastInstallEnabled(enable: Boolean) {
+        if (ui.watchFaceSaving) return
+        val key = WatchLinkPrefs.KEY_WATCHFACE_FAST_INSTALL_ENABLED
+        ++switchRevision
+        ui = ui.copy(
+            watchFaceSaving = true,
+            pendingToggles = ui.pendingToggles + (key to enable),
+            message = null,
+        )
+        scope.launch {
+            try {
+                val saved = writeRemoteWatchFaceFastInstallEnabled(enable)
+                ui = ui.copy(
+                    scope = ModuleScope.inspect(),
+                    message = if (saved) null else "未能保存极速直装开关。请确认 LSPosed 远程配置可用。",
+                )
+            } finally {
+                ui = ui.copy(watchFaceSaving = false, pendingToggles = ui.pendingToggles - key)
+            }
+        }
+    }
+
+    fun setWatchFaceNotifyEnabled(enable: Boolean) {
+        if (ui.watchFaceSaving) return
+        val key = WatchLinkPrefs.KEY_WATCHFACE_NOTIFY_ENABLED
+        ++switchRevision
+        ui = ui.copy(
+            watchFaceSaving = true,
+            pendingToggles = ui.pendingToggles + (key to enable),
+            message = null,
+        )
+        scope.launch {
+            try {
+                val saved = writeRemoteWatchFaceNotifyEnabled(enable)
+                ui = ui.copy(
+                    scope = ModuleScope.inspect(),
+                    message = if (saved) null else "未能保存安装提示开关。请确认 LSPosed 远程配置可用。",
+                )
+            } finally {
+                ui = ui.copy(watchFaceSaving = false, pendingToggles = ui.pendingToggles - key)
+            }
+        }
+    }
+
+    fun setWatchFaceDumpDir(treeUri: String) {
+        val normalized = treeUri.trim()
+        if (ui.watchFaceSaving) return
+        if (normalized.isNotEmpty()) {
+            if (!io.github.watchlink.xposed.WatchFaceFileCatalog.isSupportedTreeUri(normalized)) {
+                ui = ui.copy(message = "所选目录暂不支持（仅支持本机内部存储或下载目录），请重新选择。")
+                return
+            }
+            runCatching {
+                val uri = android.net.Uri.parse(normalized)
+                appContext.contentResolver.takePersistableUriPermission(
+                    uri,
+                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                        android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                )
+            }
+        }
+        ++switchRevision
+        ui = ui.copy(watchFaceSaving = true, message = null)
+        scope.launch {
+            try {
+                val saved = writeRemoteWatchFaceDumpDir(normalized)
+                ui = ui.copy(
+                    scope = ModuleScope.inspect(),
+                    message = when {
+                        !saved -> "未能保存表盘存储位置。请确认 LSPosed 远程配置可用。"
+                        normalized.isEmpty() -> "已恢复为运动健康默认目录。"
+                        else -> "已保存表盘存储位置。"
+                    },
+                )
+            } finally {
+                ui = ui.copy(watchFaceSaving = false)
             }
         }
     }

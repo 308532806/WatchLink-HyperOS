@@ -1,15 +1,11 @@
 package io.github.watchlink
 
-import android.os.Build
 import android.os.Bundle
-import android.window.OnBackInvokedCallback
-import android.window.OnBackInvokedDispatcher
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import io.github.watchlink.ui.WatchLinkPage
 import io.github.watchlink.ui.WatchLinkScreen
 import io.github.watchlink.validation.HealthHostControl
@@ -66,22 +62,6 @@ internal fun WatchLinkHostScreen(
     onPickSettingsFile: () -> Unit = { },
 ) {
     val state = WatchLinkController.ui
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        DisposableEffect(activity, state.predictiveBackEnabled) {
-            if (state.predictiveBackEnabled) {
-                onDispose {}
-            } else {
-                val callback = OnBackInvokedCallback { activity.finish() }
-                activity.onBackInvokedDispatcher.registerOnBackInvokedCallback(
-                    OnBackInvokedDispatcher.PRIORITY_DEFAULT,
-                    callback,
-                )
-                onDispose {
-                    activity.onBackInvokedDispatcher.unregisterOnBackInvokedCallback(callback)
-                }
-            }
-        }
-    }
 
     WatchLinkScreen(
         page = page,
@@ -163,7 +143,12 @@ internal fun WatchLinkHostScreen(
         onCancelLiveTest = { WatchLinkController.runLiveTest(HealthHostControl.CANCEL_LIVE_WINDOW) },
         onStartTakeoutTest = { WatchLinkController.runLiveTest(HealthHostControl.TEST_LIVE_TAKEOUT) },
         onShare = { WatchLinkController.shareDiagnostics(activity) },
-        onPredictiveBackEnable = WatchLinkController::setPredictiveBackEnabled,
+        onWatchFaceForceTrialEnable = WatchLinkController::setWatchFaceForceTrialEnabled,
+        onWatchFaceDumpEnable = WatchLinkController::setWatchFaceDumpEnabled,
+        onWatchFaceAutoInstallEnable = WatchLinkController::setWatchFaceAutoInstallEnabled,
+        onWatchFaceFastInstallEnable = WatchLinkController::setWatchFaceFastInstallEnabled,
+        onWatchFaceNotifyEnable = WatchLinkController::setWatchFaceNotifyEnabled,
+        onWatchFaceDumpDir = WatchLinkController::setWatchFaceDumpDir,
         onInterfaceStyleChange = WatchLinkController::setInterfaceStyle,
     )
 }

@@ -112,6 +112,7 @@ internal data class WatchLinkUiState(
     val liveWindowSaving: Boolean = false,
     val gameFlashbackSaving: Boolean = false,
     val purificationSaving: Boolean = false,
+    val watchFaceSaving: Boolean = false,
     val notifyMuteDndSaving: Boolean = false,
     val notifySilentPushSaving: Boolean = false,
     val notifySilentFocusSaving: Boolean = false,
@@ -142,7 +143,6 @@ internal data class WatchLinkUiState(
     val refreshing: Boolean = false,
     val readError: Boolean = false,
     val message: String? = null,
-    val predictiveBackEnabled: Boolean = true,
     val pendingToggles: Map<String, Boolean> = emptyMap(),
     val confirmedHostToggles: Map<String, Boolean> = emptyMap(),
     val appUpdate: AppUpdateUiState = AppUpdateUiState(),
@@ -403,6 +403,31 @@ internal data class WatchLinkUiState(
     val canToggleNotifyRemovalSync: Boolean
         get() = scope?.remotePrefsSupported() == true && !notifyRemovalSyncSaving
 
+    val effectiveWatchFaceForceTrialEnabled: Boolean
+        get() = toggle(WatchLinkPrefs.KEY_WATCHFACE_FORCE_TRIAL_ENABLED)
+
+    val effectiveWatchFaceDumpEnabled: Boolean
+        get() = toggle(WatchLinkPrefs.KEY_WATCHFACE_DUMP_ENABLED)
+
+    val effectiveWatchFaceAutoInstallEnabled: Boolean
+        get() = pendingToggles[WatchLinkPrefs.KEY_WATCHFACE_AUTO_INSTALL_ENABLED]
+            ?: scope?.remoteWatchFaceAutoInstallEnabled()
+            ?: true
+
+    val effectiveWatchFaceFastInstallEnabled: Boolean
+        get() = toggle(WatchLinkPrefs.KEY_WATCHFACE_FAST_INSTALL_ENABLED)
+
+    val effectiveWatchFaceNotifyEnabled: Boolean
+        get() = pendingToggles[WatchLinkPrefs.KEY_WATCHFACE_NOTIFY_ENABLED]
+            ?: scope?.remoteWatchFaceNotifyEnabled()
+            ?: true
+
+    val effectiveWatchFaceDumpDir: String
+        get() = scope?.remoteWatchFaceDumpDir() ?: ""
+
+    val canToggleWatchFace: Boolean
+        get() = scope?.remotePrefsSupported() == true && !watchFaceSaving
+
     val purification: HealthPurificationConfig
         get() {
             val config = scope?.settings()?.purification() ?: HealthPurificationConfig.DEFAULT
@@ -442,6 +467,7 @@ internal data class WatchLinkUiState(
             effectiveSleepStopVideoEnabled,
             !RomFlags.hyperOs && effectiveMyDevicesCardEnabled,
             effectiveWifiAutoEnabled,
+            effectiveWatchFaceDumpEnabled || effectiveWatchFaceForceTrialEnabled,
         ).count { it } + purification.uiEnabledCount()
 }
 
@@ -450,6 +476,7 @@ internal enum class WatchLinkPage(val title: String) {
     REMINDERS("提醒同步"),
     LIVE("实况窗"),
     PURIFICATION("运动健康净化"),
+    WATCH_FACE("表盘试用与保存"),
     NOTIFICATIONS("通知管理"),
     SLEEP("入睡联动"),
     BATTERY("电量提醒"),
@@ -460,7 +487,7 @@ internal enum class WatchLinkPage(val title: String) {
     COMPATIBILITY("通道与兼容详情"),
     ABOUT("关于与更新"),
     GUIDE("使用说明"),
-    APPEARANCE("外观与交互"),
+    APPEARANCE("界面风格"),
 }
 
 @Composable
@@ -540,7 +567,12 @@ internal fun WatchLinkScreen(
     onCancelLiveTest: () -> Unit,
     onStartTakeoutTest: () -> Unit,
     onShare: () -> Unit,
-    onPredictiveBackEnable: (Boolean) -> Unit,
+    onWatchFaceForceTrialEnable: (Boolean) -> Unit,
+    onWatchFaceDumpEnable: (Boolean) -> Unit,
+    onWatchFaceAutoInstallEnable: (Boolean) -> Unit,
+    onWatchFaceFastInstallEnable: (Boolean) -> Unit,
+    onWatchFaceNotifyEnable: (Boolean) -> Unit,
+    onWatchFaceDumpDir: (String) -> Unit,
     onInterfaceStyleChange: (InterfaceStyle) -> Unit,
 ) {
     InterfaceTheme(state.interfaceStyle) {
@@ -564,6 +596,9 @@ internal fun WatchLinkScreen(
                             }
                         }
                     }
+                    val watchFaceLibrary = if (page == WatchLinkPage.WATCH_FACE) {
+                        rememberWatchFaceLibraryState(state.effectiveWatchFaceDumpDir)
+                    } else null
                     LazyColumn(
                         modifier = Modifier.weight(1f).fillMaxWidth()
                             .then(scrollModifier),
@@ -575,14 +610,17 @@ internal fun WatchLinkScreen(
                             WatchLinkPage.APPEARANCE -> {
                                 item("appearance-title") { SectionTitle("界面风格") }
                                 appearancePage(state.interfaceStyle, onInterfaceStyleChange)
-                                item("interaction-title") { SectionTitle("交互") }
-                                item("interaction-card") {
-                                    Card(Modifier.fillMaxWidth()) {
-                                        SwitchRow("预测性返回手势", "侧滑返回时实时预览上一页与桌面，关闭则使用经典返回",
-                                            state.predictiveBackEnabled, true, onPredictiveBackEnable)
-                                    }
-                                }
                             }
+                            WatchLinkPage.WATCH_FACE -> watchFacePage(
+                                state = state,
+                                library = watchFaceLibrary!!,
+                                onForceTrialEnable = onWatchFaceForceTrialEnable,
+                                onDumpEnable = onWatchFaceDumpEnable,
+                                onAutoInstallEnable = onWatchFaceAutoInstallEnable,
+                                onFastInstallEnable = onWatchFaceFastInstallEnable,
+                                onNotifyEnable = onWatchFaceNotifyEnable,
+                                onDumpDir = onWatchFaceDumpDir,
+                            )
                             WatchLinkPage.HOME -> homePage(state, onOpenPage)
                             WatchLinkPage.REMINDERS -> remindersPage(
                                 state = state,
@@ -698,9 +736,10 @@ private fun LazyListScope.homePage(
             WatchLinkPage.BATTERY to "手机与手表充电、低电量双向提醒",
             WatchLinkPage.WIFI to (if (RomFlags.hyperOs) "新连 Wi-Fi 自动同步与批量导入" else "设备空间手表卡片与 Wi-Fi 同步"),
             WatchLinkPage.PURIFICATION to "释放闲置进程与精简后台任务",
+            WatchLinkPage.WATCH_FACE to "试用表盘自动保存与开发者本地安装",
         ),
         "应用与诊断" to listOf(
-            WatchLinkPage.APPEARANCE to "界面风格（Miuix / COUI）与返回手势",
+            WatchLinkPage.APPEARANCE to "切换 Miuix 与 COUI 界面风格",
             WatchLinkPage.GUIDE to "快速配置、作用域说明与常见问题",
             WatchLinkPage.DIAGNOSTICS to "运行状态、功能测试、热重载与日志导出",
             WatchLinkPage.ABOUT to (state.appUpdate.release?.takeIf { ReleaseUpdateModel.isNewer(it.versionName(), BuildConfig.VERSION_NAME) }
@@ -2512,7 +2551,7 @@ private fun UpdateCheckSection(
 }
 
 @Composable
-private fun ExpandableSection(
+internal fun ExpandableSection(
     visible: Boolean,
     content: @Composable () -> Unit,
 ) {
@@ -2542,7 +2581,7 @@ private fun ExpandableSection(
 }
 
 @Composable
-private fun SwitchRow(
+internal fun SwitchRow(
     title: String,
     summary: String,
     checked: Boolean,
@@ -2946,7 +2985,7 @@ private fun Menu(title: String, summary: String? = null, action: () -> Unit) {
 }
 
 @Composable
-private fun SectionTitle(text: String) {
+internal fun SectionTitle(text: String) {
     SmallTitle(text, Modifier.semantics { heading() }, insideMargin = PaddingValues(horizontal = 12.dp))
 }
 

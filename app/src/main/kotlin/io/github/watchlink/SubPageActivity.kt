@@ -9,10 +9,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import io.github.watchlink.ui.WatchLinkPage
 
-/**
- * Hosts HyperWatchLink sub-pages in a dedicated Activity so Android / HyperOS natively drives
- * TYPE_CROSS_ACTIVITY predictive back previews back to the previous page.
- */
+/** Hosts HyperWatchLink sub-pages in a dedicated Activity. */
 class SubPageActivity : ComponentActivity() {
     companion object {
         private const val EXTRA_PAGE = "watchlink_page"

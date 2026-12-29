@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">HyperWatchLink</string>
-    <string name="module_description">HyperOS 与华为手表联动模块，支持闹钟与日历提醒、焦点通知与实况窗同步、智能通知管理、入睡联动、双向电量提醒、Wi-Fi 同步及运动健康后台净化</string>
+    <string name="module_description">HyperOS 与华为手表联动模块，支持闹钟与日历提醒、焦点通知与实况窗同步、智能通知管理、入睡联动、双向电量提醒、Wi-Fi 同步、运动健康后台净化，以及表盘试用自动保存与开发者通道本地安装</string>
     <string name="widget_description">显示华为手表电量，点按刷新</string>
     <string name="widget_charging">充电中</string>
     <string name="widget_label">手表电量</string>
