@@ -107,17 +107,18 @@ public final class NotificationDndPolicy {
     }
 
     /**
-     * Evaluates whether HyperOS Game Turbo / Joyose currently has a game in the foreground.
-     * Verified on Xiaomi 18 HyperOS 4 (OS4.0.6.0.XEQCNXM): Settings.Secure {@code gb_boosting},
-     * Settings.System {@code screen_game_mode}, and Settings.Global {@code JOYOSE_GAME_SCENE}
-     * ({@code "<pkg>;true;<flag>"} when active).
+     * Evaluates whether HyperOS Game Turbo currently has a game in the foreground.
+     * Verified on Xiaomi 18 HyperOS 4 (OS4.0.6.0.XEQCNXM): only Settings.Secure {@code gb_boosting}
+     * accurately flips 0 <-> 1 on game foreground/background transitions; {@code screen_game_mode}
+     * stays 0 and {@code JOYOSE_GAME_SCENE} stays frozen on stale values after exiting a game.
      */
+    public static boolean isHyperOsGameForegroundActive(int gbBoosting) {
+        return gbBoosting > 0;
+    }
+
     public static boolean isHyperOsGameForegroundActive(
             int gbBoosting, int screenGameMode, String joyoseGameScene) {
-        if (gbBoosting > 0 || screenGameMode > 0) return true;
-        if (joyoseGameScene == null || joyoseGameScene.isEmpty()) return false;
-        String[] parts = joyoseGameScene.split(";");
-        return parts.length >= 2 && "true".equalsIgnoreCase(parts[1].trim());
+        return isHyperOsGameForegroundActive(gbBoosting);
     }
 
     /**

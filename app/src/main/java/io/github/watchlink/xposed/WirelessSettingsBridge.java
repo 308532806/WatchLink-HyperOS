@@ -201,7 +201,7 @@ final class WirelessSettingsBridge {
     private boolean isAutoSyncAllowed(Context app) {
         HostSettings attached = hostSettings;
         if (attached != null) {
-            return !attached.remoteAvailable() || attached.isWifiAutoSyncEnabled();
+            return attached.isWifiAutoSyncEnabled();
         }
         if (remotePrefs != null) {
             try {
@@ -211,10 +211,9 @@ final class WirelessSettingsBridge {
                 }
             } catch (RuntimeException ignored) {}
         }
-        // If RemotePreferences is unavailable, Health already enforced the user toggle before sending.
         SharedPreferences local = app.getSharedPreferences(
                 BuildConfig.APPLICATION_ID + ".wireless_settings_v1", Context.MODE_PRIVATE);
-        return local.getBoolean(io.github.watchlink.setup.WatchLinkPrefs.KEY_WIFI_AUTO_SYNC_ENABLED, true);
+        return local.getBoolean(io.github.watchlink.setup.WatchLinkPrefs.KEY_WIFI_AUTO_SYNC_ENABLED, false);
     }
 
     @SuppressWarnings("deprecation")

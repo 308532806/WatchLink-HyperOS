@@ -26,8 +26,7 @@ import java.util.concurrent.Executor;
  * memory fields so hook callbacks never perform Binder or ContentResolver I/O.
  *
  * <p>On HyperOS, focus state uses the AOSP interruption filter plus the Xiaomi Clock bedtime flag,
- * and game-foreground state observes Game Turbo / Joyose keys ({@code gb_boosting},
- * {@code screen_game_mode}, {@code JOYOSE_GAME_SCENE}).</p>
+ * and game-foreground state observes Game Turbo's {@code gb_boosting} key only.</p>
  */
 final class PhoneModeObserver {
     private static final String KEY_ZEN_MODE = "zen_mode";
@@ -38,8 +37,6 @@ final class PhoneModeObserver {
     private static final String KEY_GAME_MODE_VALUE = "debug_gamemode_value";
     private static final String KEY_GAME_MODE_DELAYED = "gamemode_delayed";
     private static final String KEY_HYPEROS_GB_BOOSTING = "gb_boosting";
-    private static final String KEY_HYPEROS_SCREEN_GAME_MODE = "screen_game_mode";
-    private static final String KEY_HYPEROS_JOYOSE_GAME_SCENE = "JOYOSE_GAME_SCENE";
 
     private final Context app;
     private final Executor worker;
@@ -74,10 +71,7 @@ final class PhoneModeObserver {
         Handler mainHandler = new Handler(Looper.getMainLooper());
         observeUri(Settings.Global.getUriFor(KEY_ZEN_MODE), mainHandler, this::refreshDnd);
         if (rom == RomFamily.HYPEROS) {
-            // HyperOS exposes Game Turbo / Joyose game-foreground state via Settings observers.
             observeUri(Settings.Secure.getUriFor(KEY_HYPEROS_GB_BOOSTING), mainHandler, this::refreshGame);
-            observeUri(Settings.System.getUriFor(KEY_HYPEROS_SCREEN_GAME_MODE), mainHandler, this::refreshGame);
-            observeUri(Settings.Global.getUriFor(KEY_HYPEROS_JOYOSE_GAME_SCENE), mainHandler, this::refreshGame);
             return;
         }
         observeUri(Settings.Secure.getUriFor(KEY_BREATH_MODE), mainHandler, this::refreshFocus);
@@ -171,9 +165,7 @@ final class PhoneModeObserver {
     private void refreshGame() {
         if (rom == RomFamily.HYPEROS) {
             gameForeground = NotificationDndPolicy.isHyperOsGameForegroundActive(
-                    readSecureInt(KEY_HYPEROS_GB_BOOSTING),
-                    readSystemInt(KEY_HYPEROS_SCREEN_GAME_MODE),
-                    readGlobalString(KEY_HYPEROS_JOYOSE_GAME_SCENE));
+                    readSecureInt(KEY_HYPEROS_GB_BOOSTING));
             return;
         }
         gameForeground = NotificationDndPolicy.isGameForegroundActive(
@@ -237,19 +229,4 @@ final class PhoneModeObserver {
         }
     }
 
-    private int readSystemInt(String key) {
-        try {
-            return Settings.System.getInt(app.getContentResolver(), key, 0);
-        } catch (RuntimeException ignored) {
-            return 0;
-        }
-    }
-
-    private String readGlobalString(String key) {
-        try {
-            return Settings.Global.getString(app.getContentResolver(), key);
-        } catch (RuntimeException ignored) {
-            return null;
-        }
-    }
 }
