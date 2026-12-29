@@ -36,6 +36,8 @@ record HealthPurificationSymbols(Main main, String monitor, Telemetry telemetry,
             new Plan("htw", "g", "a", "e", "a", "rpe", "$1", "$3"),
             new Schedule("d", "b", "d", "b", "d", "b"),
             new Sensor("bp", "aj", "av", "at", "q"));
+    static final Telemetry TELEMETRY_17011310 = new Telemetry("nfl", "b");
+    static final Alive ALIVE_17011310 = new Alive("ixx", "d", "c", "e");
 
     static final String UPDATE_SERVICE = "com.huawei.hwversionmgr.utils.service.UpdateService";
     static final String ALARM = "com.huawei.health.manager.util.UploadStaticAlarmUtil";
@@ -58,17 +60,25 @@ record HealthPurificationSymbols(Main main, String monitor, Telemetry telemetry,
     }
 
     static Telemetry telemetry(HealthPurificationBridge host) throws ReflectiveOperationException {
-        return unique(HEALTH_17010330.telemetry, HEALTH_17011300.telemetry, s ->
+        return unique(java.util.List.of(HEALTH_17010330.telemetry, HEALTH_17011300.telemetry, TELEMETRY_17011310), s ->
                 requireStatic(host.type(s.owner), s.enqueue, void.class,
                         Context.class, String.class, String.class, String.class));
     }
 
     static Alive alive(HealthPurificationBridge host) throws ReflectiveOperationException {
-        return unique(HEALTH_17010330.alive, HEALTH_17011300.alive, s -> {
+        return unique(java.util.List.of(HEALTH_17010330.alive, HEALTH_17011300.alive, ALIVE_17011310), s -> {
             var type = host.type(s.owner);
             requireStatic(type, s.init, void.class, Context.class);
             requireStatic(type, s.immediate, void.class);
             requireStatic(type, s.periodic, void.class, Account.class);
+        });
+    }
+
+    static String planSource(HealthPurificationBridge host) throws ReflectiveOperationException {
+        return unique(java.util.List.of(HEALTH_17010330.plan.source, HEALTH_17011300.plan.source, "hty"), name -> {
+            var type = host.type(name);
+            HostContract.declaredInstance(type, "startSendIntelligentPlan", void.class);
+            HostContract.declaredInstance(type, "o", void.class);
         });
     }
 
@@ -138,8 +148,12 @@ record HealthPurificationSymbols(Main main, String monitor, Telemetry telemetry,
     private interface Check<T> { void verify(T candidate) throws ReflectiveOperationException; }
 
     private static <T> T unique(T first, T second, Check<T> check) throws NoSuchMethodException {
+        return unique(java.util.List.of(first, second), check);
+    }
+
+    private static <T> T unique(java.util.List<T> candidates, Check<T> check) throws NoSuchMethodException {
         T result = null;
-        for (T candidate : java.util.List.of(first, second)) {
+        for (T candidate : candidates) {
             try { check.verify(candidate); }
             catch (ReflectiveOperationException ignored) { continue; }
             if (result != null) throw new NoSuchMethodException("Ambiguous Health contract");

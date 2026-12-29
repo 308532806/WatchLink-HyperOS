@@ -92,21 +92,20 @@ final class HealthNotificationRemovalBridge implements AutoCloseable {
         try {
             Class<?> owner = installer.target(symbols.notifySendDataClass());
             Class<?> command = installer.target("com.huawei.datatype.DeviceCommand");
-            factory = installer.staticMethod(owner, "b", owner, Context.class);
+            factory = requireUniqueMethod(owner, owner, true, false, Context.class);
             dataContent = installer.method(command, "getDataContent", byte[].class, false);
-            deleteCommand = installer.method(owner, "e", command, false, int.class);
-            deleteIdentity = installer.method(owner, "b", command, false, Bundle.class, command);
-            send = installer.method(owner, "b", boolean.class, false, command, int.class);
-            Method post = installer.method(owner, "c", command, false, Bundle.class, int.class, command);
+            deleteCommand = requireUniqueMethod(owner, command, false, false, int.class);
+            deleteIdentity = requireUniqueMethod(owner, command, false, false, Bundle.class, command);
+            send = requireUniqueMethod(owner, boolean.class, false, false, command, int.class);
+            Method post = requireUniqueMethod(owner, command, false, false, Bundle.class, int.class, command);
             Class<?> integrated = installer.target("com.huawei.hwdevice.phoneprocess.receiver.IntegratedServicesReceiver");
-            Method nativeMessage = installer.method(integrated, "a", void.class, true,
+            Method nativeMessage = requireUniqueMethod(integrated, void.class, false, true,
                     Bundle.class, boolean.class, boolean.class);
-            Method nativeDelete = installer.method(integrated, "c", void.class, true,
+            Method nativeDelete = requireUniqueMethod(integrated, void.class, false, true,
                     java.util.List.class, Intent.class);
-            // Health 17.0.10.330 classes2.dex: b(command,int) selects DeviceInfo,
-            // then d(int,command,DeviceInfo) submits via HwDeviceMgrInterface.
+            // Selects DeviceInfo in send(command,int), then private send(int,command,DeviceInfo) submits via HwDeviceMgrInterface.
             Class<?> deviceInfo = installer.target("com.huawei.health.devicemgr.business.entity.DeviceInfo");
-            Method nativeSend = installer.method(owner, "d", boolean.class, true, int.class, command, deviceInfo);
+            Method nativeSend = requireUniqueMethod(owner, boolean.class, false, true, int.class, command, deviceInfo);
             Method identifyDevice = installer.method(deviceInfo, "getDeviceIdentify", String.class, false);
             installer.intercept("health.notify.removal.post", post, chain -> {
                 Object result = chain.proceed();
@@ -485,5 +484,22 @@ final class HealthNotificationRemovalBridge implements AutoCloseable {
             }); } catch (RuntimeException ignored) {}
         }
         void close() { closed = true; }
+    }
+
+    private static Method requireUniqueMethod(Class<?> type, Class<?> returns, boolean isStatic,
+                                              boolean requirePrivate, Class<?>... args) throws NoSuchMethodException {
+        Method found = null;
+        for (Method m : type.getDeclaredMethods()) {
+            int mod = m.getModifiers();
+            if (m.isSynthetic() || java.lang.reflect.Modifier.isStatic(mod) != isStatic) continue;
+            if (requirePrivate && !java.lang.reflect.Modifier.isPrivate(mod)) continue;
+            if (!requirePrivate && !java.lang.reflect.Modifier.isPublic(mod)) continue;
+            if (m.getReturnType() != returns || !java.util.Arrays.equals(m.getParameterTypes(), args)) continue;
+            if (found != null) throw new NoSuchMethodException("Ambiguous " + type.getName());
+            found = m;
+        }
+        if (found == null) throw new NoSuchMethodException("Missing " + type.getName());
+        found.setAccessible(true);
+        return found;
     }
 }

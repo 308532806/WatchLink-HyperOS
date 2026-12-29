@@ -95,14 +95,28 @@ final class HealthWechatTakeover {
             Class<?> provider = installer.target(PROVIDER);
             master = installer.staticMethod(provider, "c", boolean.class);
             appEnabled = installer.staticMethod(provider, "d", boolean.class, String.class);
-            Class<?> collaborate = installer.target("ocg");
-            collaborateInstance = installer.staticMethod(collaborate, "b", collaborate);
+            Class<?> collaborate = null;
+            Method collabFactory = null;
+            for (String candidate : java.util.List.of("ocg", "oco")) {
+                try {
+                    Class<?> cls = installer.target(candidate);
+                    Method factoryM = uniqueDeclaredMethod(cls, cls, true, false);
+                    if (factoryM != null) {
+                        collaborate = cls;
+                        collabFactory = factoryM;
+                        break;
+                    }
+                } catch (ReflectiveOperationException ignored) {}
+            }
+            if (collaborate == null || collabFactory == null) throw new NoSuchMethodException("WeChat collaborate");
+            collaborateInstance = collabFactory;
             shouldRemind = installer.method(collaborate, "g", boolean.class, false);
             // The actual ordinary-message branch, before any DeviceCommand is built.
             Class<?> receiverClass = installer.target(
                     "com.huawei.hwdevice.phoneprocess.receiver.IntegratedServicesReceiver");
-            Method nativeMessage = installer.method(receiverClass, "a", void.class, true,
+            Method nativeMessage = uniqueDeclaredMethod(receiverClass, void.class, false, true,
                     Bundle.class, boolean.class, boolean.class);
+            if (nativeMessage == null) throw new NoSuchMethodException("IntegratedServicesReceiver message");
             nativeMessage.setAccessible(true);
             Method nativePush = installer.method(receiverClass, "e", void.class, true, Intent.class);
             installer.intercept("health.wechat.native.message", nativeMessage, chain -> {
@@ -675,5 +689,20 @@ final class HealthWechatTakeover {
                 receiver = null;
             }
         }
+    }
+
+    private static Method uniqueDeclaredMethod(Class<?> type, Class<?> returns, boolean isStatic,
+                                               boolean requirePrivate, Class<?>... args) {
+        Method found = null;
+        for (Method m : type.getDeclaredMethods()) {
+            int mod = m.getModifiers();
+            if (m.isSynthetic() || java.lang.reflect.Modifier.isStatic(mod) != isStatic) continue;
+            if (requirePrivate && !java.lang.reflect.Modifier.isPrivate(mod)) continue;
+            if (!requirePrivate && !java.lang.reflect.Modifier.isPublic(mod)) continue;
+            if (m.getReturnType() != returns || !java.util.Arrays.equals(m.getParameterTypes(), args)) continue;
+            if (found != null) return null;
+            found = m;
+        }
+        return found;
     }
 }

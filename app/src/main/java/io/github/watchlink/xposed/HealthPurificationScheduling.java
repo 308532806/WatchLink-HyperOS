@@ -60,8 +60,6 @@ final class HealthPurificationScheduling implements AutoCloseable {
                         return chain.proceed();
                     }));
         }
-        // Leave periodic work and sensors untouched unless the native restore paths are known.
-        if (schedule == null) return;
         host.attempt("CLOUD_INTERVAL", () -> {
             var builder = host.type("androidx.work.PeriodicWorkRequest$Builder");
             host.add(builder.getDeclaredConstructor(Class.class, long.class, TimeUnit.class), "cloud.interval", chain -> {
@@ -108,18 +106,55 @@ final class HealthPurificationScheduling implements AutoCloseable {
     }
 
     private void installSchedules() {
-        host.attempt("STEP_WORK_INIT", () -> host.suppress(HealthPurificationPolicy.STEP_MANAGER, schedule.step(),
-                "step.work.init", () -> host.config.throttlePeriodic()));
-        installWidgetInit(MENSTRUAL, schedule.menstrual(), "com.huawei.health.ui.widget.MenstrualCycleWidgetProvider");
-        installWidgetInit(DIET, "b", "com.huawei.health.ui.widget.DietRecordWidgetProvider");
-        installWidgetInit(DRINK, schedule.drink(), "com.huawei.health.ui.widget.DrinkWaterWidgetProvider");
-        host.attempt("WIDGET_XIAOMI", () -> host.suppress(XIAOMI,
-                schedule.xiaomi(), "widget.xiaomi.init", () -> host.isDaemon && host.config.throttlePeriodic()
-                        && unusedWidgets.contains("com.huawei.health.ui.widget.XiaomiWidgetProvider"), boolean.class));
+        if (schedule != null) {
+            host.attempt("STEP_WORK_INIT", () -> host.suppress(HealthPurificationPolicy.STEP_MANAGER, schedule.step(),
+                    "step.work.init", () -> host.config.throttlePeriodic()));
+            installWidgetInit(MENSTRUAL, schedule.menstrual(), "com.huawei.health.ui.widget.MenstrualCycleWidgetProvider");
+            installWidgetInit(DIET, "b", "com.huawei.health.ui.widget.DietRecordWidgetProvider");
+            installWidgetInit(DRINK, schedule.drink(), "com.huawei.health.ui.widget.DrinkWaterWidgetProvider");
+        }
+        host.attempt("WIDGET_XIAOMI", () -> {
+            String method = schedule != null ? schedule.xiaomi() : uniqueStaticMethod(host.type(XIAOMI), void.class, boolean.class);
+            if (method == null) throw new NoSuchMethodException("XiaomiWidgetWorkManager");
+            host.suppress(XIAOMI, method, "widget.xiaomi.init", () -> host.isDaemon && host.config.throttlePeriodic()
+                    && unusedWidgets.contains("com.huawei.health.ui.widget.XiaomiWidgetProvider"), boolean.class);
+        });
         // These alarms restart the PHONE step sensor, despite their UPLOAD_STATICS name.
-        for (String name : List.of(schedule.preAlarm(), "e")) host.attempt("STEP_ALARM", () ->
+        List<String> alarmMethods;
+        if (schedule != null) {
+            alarmMethods = List.of(schedule.preAlarm(), "e");
+        } else {
+            alarmMethods = allStaticMethods(ALARM, void.class, Context.class, long.class);
+        }
+        for (String name : alarmMethods) host.attempt("STEP_ALARM", () ->
                 host.suppress(ALARM, name,
                         "step.alarm." + name, () -> host.config.throttlePeriodic(), Context.class, long.class));
+    }
+
+    private String uniqueStaticMethod(Class<?> type, Class<?> returns, Class<?>... args) {
+        String found = null;
+        for (var m : type.getDeclaredMethods()) {
+            if (!java.lang.reflect.Modifier.isStatic(m.getModifiers()) || m.isSynthetic()
+                    || m.getReturnType() != returns || !java.util.Arrays.equals(m.getParameterTypes(), args)) continue;
+            if (found != null) return null;
+            found = m.getName();
+        }
+        return found;
+    }
+
+    private List<String> allStaticMethods(String className, Class<?> returns, Class<?>... args) {
+        try {
+            var list = new java.util.ArrayList<String>();
+            for (var m : host.type(className).getDeclaredMethods()) {
+                if (java.lang.reflect.Modifier.isStatic(m.getModifiers()) && !m.isSynthetic()
+                        && m.getReturnType() == returns && java.util.Arrays.equals(m.getParameterTypes(), args)) {
+                    list.add(m.getName());
+                }
+            }
+            return list;
+        } catch (ReflectiveOperationException ignored) {
+            return List.of();
+        }
     }
 
     private void installSensors() {
@@ -179,8 +214,19 @@ final class HealthPurificationScheduling implements AutoCloseable {
                 new String[]{host.context.getApplicationInfo().sourceDir});
         if (config.disableTelemetry()) cancelTag(HealthPurificationPolicy.LOG_WORKER);
         else forget("cancel:" + HealthPurificationPolicy.LOG_WORKER);
-        // Do not cancel durable work unless its native restoration methods are available.
-        if (schedule == null) return;
+        if (schedule == null) {
+            boolean changed = previous == null || previous.throttlePeriodic() != config.throttlePeriodic()
+                    || previous.tokenHours() != config.tokenHours();
+            if (!changed) return;
+            if (config.throttlePeriodic()) {
+                cancelStepAlarms();
+                updateSensor(true);
+            } else if (host.local.getBoolean("sensor_paused", false)) {
+                updateSensor(false);
+            }
+            if (tokenHookReady) rearmToken(config);
+            return;
+        }
         if (!config.throttlePeriodic()) {
             forget("cancel:" + HealthPurificationPolicy.STEP_WORKER);
             for (String tag : HealthPurificationPolicy.WIDGETS.keySet()) forget("cancel:" + tag);

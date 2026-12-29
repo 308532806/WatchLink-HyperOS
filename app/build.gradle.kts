@@ -22,8 +22,8 @@ android {
         applicationId = "io.github.watchlink.hyperos"
         minSdk = 26
         targetSdk = 37
-        versionCode = 183
-        versionName = "0.83.3"
+        versionCode = 184
+        versionName = "0.83.4"
         buildConfigField("int", "XPOSED_MIN_API", xposedMetadata.getProperty("minApiVersion"))
         buildConfigField("int", "XPOSED_TARGET_API", xposedMetadata.getProperty("targetApiVersion"))
     }
@@ -39,20 +39,28 @@ android {
     }
 
     signingConfigs {
-        create("release") {
-            // Credentials come from the environment (CI secrets) or a local keystore.properties
-            // that is never committed. No secret is hardcoded here, so a fork can be built by
-            // anyone; a signed release only needs the four values below to be present.
-            val props = Properties().apply {
-                val local = rootProject.file("keystore.properties")
-                if (local.isFile) local.inputStream().use { load(it) }
-            }
-            fun value(key: String, env: String): String? =
-                props.getProperty(key) ?: System.getenv(env)?.takeIf { it.isNotBlank() }
+        val props = Properties().apply {
+            val local = rootProject.file("keystore.properties")
+            if (local.isFile) local.inputStream().use { load(it) }
+        }
+        fun value(key: String, env: String): String? =
+            props.getProperty(key) ?: System.getenv(env)?.takeIf { it.isNotBlank() }
+        val configuredStorePath = value("storeFile", "WATCHLINK_STORE_FILE")
+        val resolvedStoreFile = configuredStorePath?.let { path ->
+            rootProject.file(path).let { if (it.isFile) it else file(path) }
+        }
 
-            val storePath = value("storeFile", "WATCHLINK_STORE_FILE")
-            if (storePath != null) {
-                storeFile = rootProject.file(storePath).let { if (it.isFile) it else file(storePath) }
+        getByName("debug") {
+            if (resolvedStoreFile != null) {
+                storeFile = resolvedStoreFile
+                storePassword = value("storePassword", "WATCHLINK_STORE_PASSWORD")
+                keyAlias = value("keyAlias", "WATCHLINK_KEY_ALIAS")
+                keyPassword = value("keyPassword", "WATCHLINK_KEY_PASSWORD")
+            }
+        }
+        create("release") {
+            if (resolvedStoreFile != null) {
+                storeFile = resolvedStoreFile
                 storePassword = value("storePassword", "WATCHLINK_STORE_PASSWORD")
                 keyAlias = value("keyAlias", "WATCHLINK_KEY_ALIAS")
                 keyPassword = value("keyPassword", "WATCHLINK_KEY_PASSWORD")

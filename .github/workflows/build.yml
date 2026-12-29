@@ -96,7 +96,34 @@ jobs:
       - name: Unit tests
         run: ./gradlew test --no-daemon --stacktrace
 
+      - name: Decode signing keystore for debug APK
+        id: debug_keystore
+        env:
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          if [ -n "$SIGNING_KEYSTORE_BASE64" ]; then
+            printf '%s' "$SIGNING_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/debug.jks"
+            echo "path=$RUNNER_TEMP/debug.jks" >> "$GITHUB_OUTPUT"
+            echo "store_password=$SIGNING_STORE_PASSWORD" >> "$GITHUB_OUTPUT"
+            echo "key_alias=$SIGNING_KEY_ALIAS" >> "$GITHUB_OUTPUT"
+            echo "key_password=$SIGNING_KEY_PASSWORD" >> "$GITHUB_OUTPUT"
+          elif [ -f ".github/keystore/wl-debug.p12.b64" ]; then
+            base64 -d .github/keystore/wl-debug.p12.b64 > "$RUNNER_TEMP/debug.p12"
+            echo "path=$RUNNER_TEMP/debug.p12" >> "$GITHUB_OUTPUT"
+            echo "store_password=watchlink" >> "$GITHUB_OUTPUT"
+            echo "key_alias=watchlinkdebug" >> "$GITHUB_OUTPUT"
+            echo "key_password=watchlink" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Assemble debug APK
+        env:
+          WATCHLINK_STORE_FILE: ${{ steps.debug_keystore.outputs.path }}
+          WATCHLINK_STORE_PASSWORD: ${{ steps.debug_keystore.outputs.store_password }}
+          WATCHLINK_KEY_ALIAS: ${{ steps.debug_keystore.outputs.key_alias }}
+          WATCHLINK_KEY_PASSWORD: ${{ steps.debug_keystore.outputs.key_password }}
         run: ./gradlew assembleDebug --no-daemon --stacktrace
 
       - name: Read version

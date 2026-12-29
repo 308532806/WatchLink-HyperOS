@@ -173,11 +173,29 @@ final class HostStartupCapture {
         });
     }
     private void sleep() throws ReflectiveOperationException {
-        Class<?> manager = type("nhp");
         Class<?> callback = type("com.huawei.hwdevice.phoneprocess.mgr.btproxy.callback.BtProxySleepCallback");
-        boolean hasCallback = java.util.Arrays.stream(manager.getDeclaredFields()).anyMatch(f -> f.getType() == callback);
-        primary = unique(manager, void.class, false, String.class, int.class);
-        if (!hasCallback || primary == null) throw new NoSuchMethodException("Health sleep shape");
+        Class<?> manager = null;
+        for (String candidate : List.of("nhp", "nht")) {
+            try {
+                Class<?> cls = type(candidate);
+                if (java.util.Arrays.stream(cls.getDeclaredFields()).anyMatch(f -> f.getType() == callback)) {
+                    manager = cls;
+                    break;
+                }
+            } catch (ClassNotFoundException ignored) {}
+        }
+        if (manager == null) throw new NoSuchMethodException("Health sleep manager");
+        Method found = null;
+        for (Method m : manager.getDeclaredMethods()) {
+            int mod = m.getModifiers();
+            if (!Modifier.isPublic(mod) || Modifier.isStatic(mod) || m.isSynthetic()) continue;
+            if (m.getReturnType() == void.class && java.util.Arrays.equals(m.getParameterTypes(), new Class<?>[]{String.class, int.class})) {
+                if (found != null) { found = null; break; }
+                found = m;
+            }
+        }
+        primary = found;
+        if (primary == null) throw new NoSuchMethodException("Health sleep shape");
         observe(primary, "health.early.sleep", (owner, args, result, at, elapsed) -> {
             int action = (Integer) args[1];
             if (action == io.github.watchlink.notify.SleepDndCoordinator.ACTION_FALL_ASLEEP
