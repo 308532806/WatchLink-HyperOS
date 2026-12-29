@@ -93,24 +93,44 @@ final class HealthWechatTakeover {
         }
         try {
             Class<?> provider = installer.target(PROVIDER);
-            master = installer.staticMethod(provider, "c", boolean.class);
-            appEnabled = installer.staticMethod(provider, "d", boolean.class, String.class);
+            Method resolvedMaster = null;
+            Method resolvedAppEnabled = null;
+            for (String[] pair : new String[][]{{"c", "d"}, {"b", "b"}}) {
+                try {
+                    Method m = installer.staticMethod(provider, pair[0], boolean.class);
+                    Method a = installer.staticMethod(provider, pair[1], boolean.class, String.class);
+                    resolvedMaster = m;
+                    resolvedAppEnabled = a;
+                    break;
+                } catch (ReflectiveOperationException ignored) {}
+            }
+            if (resolvedMaster == null || resolvedAppEnabled == null) {
+                throw new NoSuchMethodException("NotificationContentProviderUtil");
+            }
+            master = resolvedMaster;
+            appEnabled = resolvedAppEnabled;
             Class<?> collaborate = null;
             Method collabFactory = null;
+            Method remindMethod = null;
             for (String candidate : java.util.List.of("ocg", "oco")) {
                 try {
                     Class<?> cls = installer.target(candidate);
+                    if (!hasFieldOfType(cls, android.os.PowerManager.class, false)
+                            || !hasFieldOfType(cls, android.app.KeyguardManager.class, false)) continue;
                     Method factoryM = uniqueDeclaredMethod(cls, cls, true, false);
-                    if (factoryM != null) {
-                        collaborate = cls;
-                        collabFactory = factoryM;
-                        break;
-                    }
+                    if (factoryM == null) continue;
+                    Method gMethod = installer.method(cls, "g", boolean.class, false);
+                    collaborate = cls;
+                    collabFactory = factoryM;
+                    remindMethod = gMethod;
+                    break;
                 } catch (ReflectiveOperationException ignored) {}
             }
-            if (collaborate == null || collabFactory == null) throw new NoSuchMethodException("WeChat collaborate");
+            if (collaborate == null || collabFactory == null || remindMethod == null) {
+                throw new NoSuchMethodException("WeChat collaborate");
+            }
             collaborateInstance = collabFactory;
-            shouldRemind = installer.method(collaborate, "g", boolean.class, false);
+            shouldRemind = remindMethod;
             // The actual ordinary-message branch, before any DeviceCommand is built.
             Class<?> receiverClass = installer.target(
                     "com.huawei.hwdevice.phoneprocess.receiver.IntegratedServicesReceiver");
@@ -118,7 +138,13 @@ final class HealthWechatTakeover {
                     Bundle.class, boolean.class, boolean.class);
             if (nativeMessage == null) throw new NoSuchMethodException("IntegratedServicesReceiver message");
             nativeMessage.setAccessible(true);
-            Method nativePush = installer.method(receiverClass, "e", void.class, true, Intent.class);
+            java.util.List<Method> nativePushCallers = new java.util.ArrayList<>();
+            for (String callerName : java.util.List.of("d", "e")) {
+                try {
+                    nativePushCallers.add(installer.method(receiverClass, callerName, void.class, true, Intent.class));
+                } catch (ReflectiveOperationException ignored) {}
+            }
+            if (nativePushCallers.isEmpty()) throw new NoSuchMethodException("IntegratedServicesReceiver push");
             installer.intercept("health.wechat.native.message", nativeMessage, chain -> {
                 if (Boolean.TRUE.equals(resumingNative.get())) return chain.proceed();
                 if (installed && chain.getArg(0) instanceof Bundle proxy && proxy.getBoolean(PROXY, false)) {
@@ -153,7 +179,7 @@ final class HealthWechatTakeover {
                 }
                 return chain.proceed();
             });
-            installer.deoptimize(nativePush);
+            for (Method caller : nativePushCallers) installer.deoptimize(caller);
             receiver = new BroadcastReceiver() {
                 @Override public void onReceive(Context context, Intent intent) {
                     if (!installed || intent == null || getSentFromUid() != Process.myUid()
@@ -337,16 +363,26 @@ final class HealthWechatTakeover {
 
     /** Restore the user's real native switch projection; never force WeChat closed. */
     private void resolveNativeSwitchRestore(AlarmObserverInstaller installer) {
-        try {
-            Class<?> manager = installer.target("ocb");
-            managerInstance = installer.staticMethod(manager, "b", manager);
-            syncSwitches = installer.method(manager, "d", void.class, false, int.class);
-            supportsSwitches = installer.method(manager, "c", boolean.class, true);
-            supportsSwitches.setAccessible(true);
-        } catch (Throwable err) {
-            syncSwitches = null;
-            ProbeLog.failure("WECHAT_NATIVE_SWITCH_UNAVAILABLE", err);
+        Throwable lastErr = null;
+        for (String[] spec : new String[][]{{"ocb", "b", "d", "c"}, {"ocl", "b", "c", "e"}}) {
+            try {
+                Class<?> manager = installer.target(spec[0]);
+                if (!hasFieldOfType(manager, manager, true)) continue;
+                Method inst = installer.staticMethod(manager, spec[1], manager);
+                Method sync = installer.method(manager, spec[2], void.class, false, int.class);
+                Method sup = installer.method(manager, spec[3], boolean.class, true);
+                sup.setAccessible(true);
+                managerInstance = inst;
+                syncSwitches = sync;
+                supportsSwitches = sup;
+                return;
+            } catch (Throwable err) {
+                lastErr = err;
+            }
         }
+        syncSwitches = null;
+        ProbeLog.failure("WECHAT_NATIVE_SWITCH_UNAVAILABLE",
+                lastErr != null ? lastErr : new NoSuchMethodException("NativeSwitchRestore"));
     }
 
     private void requestNativeSwitchSync() {
@@ -704,5 +740,14 @@ final class HealthWechatTakeover {
             found = m;
         }
         return found;
+    }
+
+    private static boolean hasFieldOfType(Class<?> owner, Class<?> fieldType, boolean isStatic) {
+        for (java.lang.reflect.Field f : owner.getDeclaredFields()) {
+            if (java.lang.reflect.Modifier.isStatic(f.getModifiers()) == isStatic && f.getType() == fieldType) {
+                return true;
+            }
+        }
+        return false;
     }
 }

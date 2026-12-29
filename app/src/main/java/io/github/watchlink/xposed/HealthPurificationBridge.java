@@ -305,9 +305,12 @@ final class HealthPurificationBridge implements AutoCloseable {
     }
 
     private void installStartupSdks() {
-        // Explicit resource PRELOAD only. h(Context) is also needed by real H5 resource repair.
-        attempt("WEBVIEW_PRELOAD", () -> suppress("com.huawei.haf.dynamic.DynamicResourcesLoader", "a",
-                "webview.resources_preload", () -> config.trimStartupSdks(), Context.class));
+        // Explicit resource PRELOAD only. H5 resource repair methods must stay untouched.
+        attempt("WEBVIEW_PRELOAD", () -> {
+            String owner = "com.huawei.haf.dynamic.DynamicResourcesLoader";
+            String preload = HealthPurificationSymbols.webviewPreload(type(owner));
+            suppress(owner, preload, "webview.resources_preload", () -> config.trimStartupSdks(), Context.class);
+        });
         // acquire() already constructs on demand when init() was skipped. Never use capacity zero.
         attempt("WEBVIEW_POOL", () -> suppress("com.huawei.health.h5pro.webkit.WebViewPool", "init",
                 "webview.pool_preload", () -> config.trimStartupSdks(), Context.class, int.class));

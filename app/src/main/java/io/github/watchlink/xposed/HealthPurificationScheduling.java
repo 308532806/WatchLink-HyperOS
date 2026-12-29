@@ -110,7 +110,7 @@ final class HealthPurificationScheduling implements AutoCloseable {
             host.attempt("STEP_WORK_INIT", () -> host.suppress(HealthPurificationPolicy.STEP_MANAGER, schedule.step(),
                     "step.work.init", () -> host.config.throttlePeriodic()));
             installWidgetInit(MENSTRUAL, schedule.menstrual(), "com.huawei.health.ui.widget.MenstrualCycleWidgetProvider");
-            installWidgetInit(DIET, "b", "com.huawei.health.ui.widget.DietRecordWidgetProvider");
+            installWidgetInit(DIET, schedule.diet(), "com.huawei.health.ui.widget.DietRecordWidgetProvider");
             installWidgetInit(DRINK, schedule.drink(), "com.huawei.health.ui.widget.DrinkWaterWidgetProvider");
         }
         host.attempt("WIDGET_XIAOMI", () -> {
@@ -122,7 +122,7 @@ final class HealthPurificationScheduling implements AutoCloseable {
         // These alarms restart the PHONE step sensor, despite their UPLOAD_STATICS name.
         List<String> alarmMethods;
         if (schedule != null) {
-            alarmMethods = List.of(schedule.preAlarm(), "e");
+            alarmMethods = List.of(schedule.preAlarm(), schedule.alarm());
         } else {
             alarmMethods = allStaticMethods(ALARM, void.class, Context.class, long.class);
         }
@@ -158,7 +158,7 @@ final class HealthPurificationScheduling implements AutoCloseable {
     }
 
     private void installSensors() {
-        installSensorStart("health.compact.a.StandStepCounter", "b");
+        installSensorStart("health.compact.a.StandStepCounter", sensorSymbols.standStart());
         // ExtendStepCounter itself is abstract; hook only the APK's concrete implementations.
         for (String implementation : List.of(
                 "com.huawei.health.connectivity.extendstepcounter.MidwareStepCounter",
@@ -434,7 +434,7 @@ final class HealthPurificationScheduling implements AutoCloseable {
 
     private boolean restoreUsedWidgets() {
         boolean restored = restoreWidget(MENSTRUAL, schedule.menstrual(), "com.huawei.health.ui.widget.MenstrualCycleWidgetProvider");
-        restored &= restoreWidget(DIET, "b", "com.huawei.health.ui.widget.DietRecordWidgetProvider");
+        restored &= restoreWidget(DIET, schedule.diet(), "com.huawei.health.ui.widget.DietRecordWidgetProvider");
         restored &= restoreWidget(DRINK, schedule.drink(), "com.huawei.health.ui.widget.DrinkWaterWidgetProvider");
         if (!unusedWidgets.contains("com.huawei.health.ui.widget.XiaomiWidgetProvider")) restored &= host.attempt("WIDGET_RESTORE", () ->
                 host.method(XIAOMI, schedule.xiaomi(), void.class, boolean.class).invoke(null, true));
@@ -449,7 +449,7 @@ final class HealthPurificationScheduling implements AutoCloseable {
         if (sensorSymbols == null) return;
         host.attempt("STEP_SENSOR_CHANGE", () -> {
             Class<?> cls = host.type(STEP_COUNTER);
-            Object sensor = HealthPurificationBridge.field(cls, "a").get(null);
+            Object sensor = HealthPurificationBridge.field(cls, sensorSymbols.singleton()).get(null);
             if (sensor == null) return;
             Object raw = HealthPurificationBridge.field(cls, sensorSymbols.handler()).get(sensor);
             if (!(raw instanceof Handler handler)) return;

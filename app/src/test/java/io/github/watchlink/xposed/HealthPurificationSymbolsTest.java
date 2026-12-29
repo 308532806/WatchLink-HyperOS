@@ -46,9 +46,22 @@ public class HealthPurificationSymbolsTest {
         static int b() { return 0; }
         static Activity[] d() { return null; }
     }
+    private static class Counter17011310 {
+        static Object a;
+        static Counter17011310 b;
+        Handler bo;
+        boolean am;
+        private void ax() {}
+        private void au() {}
+        public void r() {}
+    }
     private static class AmbiguousMonitor {
         private boolean b() { return true; }
         private boolean d() { return false; }
+    }
+    private static class Preload17011310 {
+        public static void e(android.content.Context ctx) {}
+        private static void i(android.content.Context ctx) {}
     }
 
     @Test public void resolvesCompleteGroupsAndRejectsConflictingOrIncompleteDeclarations() throws Exception {
@@ -56,6 +69,15 @@ public class HealthPurificationSymbolsTest {
         assertEquals("at", sensor(NewCounter.class).stop());
         assertEquals("av", sensor(NewCounter.class).start());
         assertEquals("q", sensor(NewCounter.class).userStop());
+        var latest = sensor(Counter17011310.class);
+        assertEquals("b", latest.singleton());
+        assertEquals("bo", latest.handler());
+        assertEquals("am", latest.running());
+        assertEquals("ax", latest.start());
+        assertEquals("au", latest.stop());
+        assertEquals("r", latest.userStop());
+        assertEquals("d", latest.standStart());
+        assertEquals("e", webviewPreload(Preload17011310.class));
         assertEquals(new Main("b", "d", "a"), main(NewBase.class));
         assertThrows(NoSuchMethodException.class, () -> sensor(MixedCounter.class));
         assertThrows(NoSuchMethodException.class, () -> monitor(AmbiguousMonitor.class));
@@ -93,7 +115,7 @@ public class HealthPurificationSymbolsTest {
             var widget = dex(apk, "classes9.dex");
             check(widget, MENSTRUAL, work.menstrual() + "()V", "->enqueueUniqueWork(");
             check(widget, DRINK, work.drink() + "()V", "->enqueueUniqueWork(");
-            check(widget, DIET, "b()V", "->enqueueUniqueWork(");
+            check(widget, DIET, work.diet() + "()V", "->enqueueUniqueWork(");
             var alive = symbols.alive();
             check(widget, alive.owner(), alive.init() + "(Landroid/content/Context;)V", "R_AccountSyncManager");
             check(widget, alive.owner(), alive.immediate() + "()V", "->requestSync(");
@@ -112,7 +134,7 @@ public class HealthPurificationSymbolsTest {
             var p = symbols.plan();
             String service = HealthPlanIdleRelease.SERVICE;
             String query = p.query() + "()Lcom/huawei/basefitnessadvice/model/intplan/IntPlan;";
-            check(plans, p.source(), "o()V", "PlanSendService;", "Context;->startService(");
+            check(plans, p.source(), p.sourceMethod() + "()V", "PlanSendService;", "Context;->startService(");
             check(plans, service, "onCreate()V", "PlanSendService;->" + p.queue() + "()V");
             check(plans, service, p.work() + "()V", "->MINUTES:", "PlanSendService;->" + query,
                     "->" + p.starts() + ":Ljava/util/concurrent/atomic/AtomicInteger;");

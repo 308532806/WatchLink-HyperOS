@@ -95,7 +95,6 @@ public final class WatchLinkModule extends XposedModule {
         if (!isHealthMain && !isHealthAuxiliary && !isDaemon && !isMyDevicesCards && !isReminder) return;
         if (!scheduled.compareAndSet(false, true)) return;
 
-        ProbeLog.info("MODULE_LOADED source=" + (isDaemon ? "DAEMON" : profile) + " api=" + getApiVersion());
         ApplicationInfo owner = getModuleApplicationInfo();
         if (owner == null || owner.uid < 0 || !BuildConfig.APPLICATION_ID.equals(owner.packageName)) {
             ProbeLog.info("ALARM_INSTALL_OWNER_MISMATCH");
@@ -296,7 +295,10 @@ public final class WatchLinkModule extends XposedModule {
             HealthPurificationBridge purification = new HealthPurificationBridge(this, savedLoader, processName, openRemotePreferences());
             purificationBridge = purification;
             purification.install(hostContext);
-            if (isHealthMain || isHealthAuxiliary) return;
+            if (isHealthMain || isHealthAuxiliary) {
+                ProbeLog.info("MODULE_HOT_RELOADED source=" + (isHealthMain ? profile : "AUXILIARY") + " api=" + getApiVersion());
+                return;
+            }
         }
         ProbeLog.info("MODULE_HOT_RELOADED source=" + (isDaemon ? "DAEMON" : profile) + " api=" + getApiVersion());
         if (isDaemon) {

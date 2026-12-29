@@ -22,8 +22,8 @@ android {
         applicationId = "io.github.watchlink.hyperos"
         minSdk = 26
         targetSdk = 37
-        versionCode = 184
-        versionName = "0.83.4"
+        versionCode = 185
+        versionName = "0.83.5"
         buildConfigField("int", "XPOSED_MIN_API", xposedMetadata.getProperty("minApiVersion"))
         buildConfigField("int", "XPOSED_TARGET_API", xposedMetadata.getProperty("targetApiVersion"))
     }

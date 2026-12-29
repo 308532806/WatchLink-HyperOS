@@ -23,8 +23,8 @@ final class HealthPlanPauseBridge implements AutoCloseable {
     void install() {
         // This is the exact native startService caller, not a global Context startService hook.
         host.attempt("PLAN_START_GATE", () -> {
-            String source = HealthPurificationSymbols.planSource(host);
-            host.intercept(source, "o", void.class, "plan.pause.source", chain -> {
+            var plan = HealthPurificationSymbols.plan(host);
+            host.intercept(plan.source(), plan.sourceMethod(), void.class, "plan.pause.source", chain -> {
                 if (!paused()) return chain.proceed();
                 host.hit("plan_start_paused");
                 return null;
