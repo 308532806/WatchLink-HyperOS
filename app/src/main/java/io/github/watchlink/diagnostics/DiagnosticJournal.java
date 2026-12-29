@@ -15,6 +15,8 @@ import java.util.concurrent.TimeUnit;
 
 /** Each participant writes only its own no-backup directory. Hook callbacks only enqueue allowlisted metadata. */
 public final class DiagnosticJournal {
+    /** Release builds keep diagnostics purely in memory (zero background thread / AtomicFile fsync overhead). */
+    private static final boolean PERSIST_TO_DISK = BuildConfig.DEBUG;
     private static final long FLUSH_DEBOUNCE_MS = 500L;
     private static final ScheduledExecutorService IO = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread thread = new Thread(r, "WatchLink-Diagnostics");
@@ -36,7 +38,9 @@ public final class DiagnosticJournal {
     private boolean scheduled;
 
     private DiagnosticJournal(Context app) {
-        file = new AtomicFile(new File(app.getNoBackupFilesDir(), BuildConfig.APPLICATION_ID + "-diagnostics-v1.txt"));
+        file = PERSIST_TO_DISK
+                ? new AtomicFile(new File(app.getNoBackupFilesDir(), BuildConfig.APPLICATION_ID + "-diagnostics-v1.txt"))
+                : null;
     }
 
     public static synchronized void install(Context app) {
@@ -97,7 +101,7 @@ public final class DiagnosticJournal {
     private void offer(String row) {
         synchronized (pending) {
             DiagnosticEvents.append(pending, row);
-            if (scheduled) return;
+            if (!PERSIST_TO_DISK || scheduled) return;
             scheduled = true;
         }
         // Coalesce bursts of diagnostic events into a single AtomicFile read/write/fsync.
@@ -120,7 +124,16 @@ public final class DiagnosticJournal {
     static String snapshot() throws IOException {
         DiagnosticJournal store = current;
         if (store == null) throw new IOException("No diagnostic journal");
+        if (!PERSIST_TO_DISK) {
+            return store.memorySnapshot();
+        }
         return store.flush();
+    }
+
+    private String memorySnapshot() {
+        synchronized (pending) {
+            return String.join("\n", pending);
+        }
     }
 
     /**
@@ -149,7 +162,7 @@ public final class DiagnosticJournal {
     public static synchronized void shutdown() {
         DiagnosticJournal store = current;
         current = null;
-        if (store != null) {
+        if (store != null && PERSIST_TO_DISK) {
             try { store.flush(); }
             catch (IOException | RuntimeException ignored) {}
         }

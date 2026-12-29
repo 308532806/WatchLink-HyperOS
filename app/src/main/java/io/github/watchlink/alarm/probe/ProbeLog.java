@@ -1,13 +1,16 @@
 package io.github.watchlink.alarm.probe;
 
 import android.util.Log;
+import io.github.watchlink.BuildConfig;
 import io.github.watchlink.diagnostics.DiagnosticJournal;
 
 /** Never pass exception messages, alarm data, callback objects, URIs or payloads here. */
 public final class ProbeLog {
     private ProbeLog() { }
     public static void info(String message) {
-        Log.i("WatchLink", message);
+        if (BuildConfig.DEBUG) {
+            Log.i("WatchLink", message);
+        }
         DiagnosticJournal.record(message);
     }
     public static void failure(String operation, Throwable error) {
