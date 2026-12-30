@@ -176,6 +176,7 @@ public final class SettingsBackup {
                 WatchLinkPrefs.KEY_ENABLED,
                 WatchLinkPrefs.KEY_CALENDAR_ENABLED,
                 WatchLinkPrefs.KEY_WIFI_AUTO_SYNC_ENABLED,
+                WatchLinkPrefs.KEY_CALL_WATCH_HFP_ENABLED,
                 WatchLinkPrefs.KEY_LIVE_WINDOW_ENABLED,
                 WatchLinkPrefs.KEY_GAME_FLASHBACK_ENABLED,
                 WatchLinkPrefs.KEY_GAME_FLASHBACK_LEAD_SEC,

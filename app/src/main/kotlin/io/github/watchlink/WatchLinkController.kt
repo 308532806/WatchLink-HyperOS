@@ -432,7 +432,7 @@ internal object WatchLinkController {
         ui.saving || ui.timerSaving || ui.calendarSaving || ui.wifiAutoSaving || ui.liveWindowSaving
             || ui.gameFlashbackSaving || ui.notifyMuteDndSaving || ui.notifySilentPushSaving
             || ui.notifySilentFocusSaving || ui.notifySilentGameSaving || ui.wechatSilentTakeoverSaving
-            || ui.notifyRemovalSyncSaving || ui.purificationSaving || ui.watchFaceSaving || ui.notifyDisconnectStageSaving || ui.notifyBurstThrottleSaving
+            || ui.notifyRemovalSyncSaving || ui.callWatchHfpSaving || ui.purificationSaving || ui.watchFaceSaving || ui.notifyDisconnectStageSaving || ui.notifyBurstThrottleSaving
             || ui.batteryPhoneFullWatchSaving || ui.batteryPhoneLowWatchSaving
             || ui.batteryWatchFullPhoneSaving || ui.batteryWatchLowPhoneSaving
             || ui.sleepAutoDndSaving || ui.wakeExitDndSaving || ui.sleepPauseMediaSaving
@@ -630,6 +630,34 @@ internal object WatchLinkController {
                     message = if (saved) "已保存。通知清理仅对开启后同步的通知生效。" else "保存失败，请确认 LSPosed 远程配置可用。")
             } finally {
                 ui = ui.copy(notifyRemovalSyncSaving = false, pendingToggles = ui.pendingToggles - key)
+            }
+        }
+    }
+
+    fun setCallWatchHfpEnabled(enabled: Boolean) {
+        if (ui.callWatchHfpSaving) return
+        val key = WatchLinkPrefs.KEY_CALL_WATCH_HFP_ENABLED
+        ++switchRevision
+        ui = ui.copy(callWatchHfpSaving = true,
+            pendingToggles = ui.pendingToggles + (key to enabled), message = null)
+        scope.launch {
+            try {
+                val saved = suspendCancellableCoroutine { continuation ->
+                    ModuleScope.writeCallWatchHfpEnabled(enabled) { ok ->
+                        if (continuation.isActive) continuation.resume(ok)
+                    }
+                }
+                val scopeNow = ModuleScope.inspect()
+                val scopeName = if (RomFamily.current().isHyperOs) "系统设置" else "无线设置"
+                ui = ui.copy(scope = scopeNow,
+                    message = when {
+                        !saved -> "保存失败，请确认 LSPosed 远程配置可用。"
+                        enabled && scopeNow.frameworkConnected() && !scopeNow.wirelessGranted() ->
+                            "已开启通话按需拉起手表 HFP，请授权「$scopeName」作用域以生效。"
+                        else -> null
+                    })
+            } finally {
+                ui = ui.copy(callWatchHfpSaving = false, pendingToggles = ui.pendingToggles - key)
             }
         }
     }

@@ -1,6 +1,11 @@
 package io.github.watchlink.xposed;
 
 import android.Manifest;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothDevice;
+import android.bluetooth.BluetoothHeadset;
+import android.bluetooth.BluetoothManager;
+import android.bluetooth.BluetoothProfile;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -22,13 +27,18 @@ import io.github.watchlink.BuildConfig;
 import io.github.watchlink.alarm.probe.ProbeLog;
 import io.github.watchlink.alarm.probe.SenderVerifier;
 import io.github.watchlink.alarm.probe.TargetProfile;
+import io.github.watchlink.call.CallHfpPolicy;
+import io.github.watchlink.call.CallHfpWire;
 import io.github.watchlink.validation.DailyAlarmWire;
 import io.github.watchlink.wifi.WifiNetworkRecord;
 import io.github.watchlink.wifi.WifiSyncWire;
 import java.lang.reflect.Method;
 import java.util.BitSet;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -79,14 +89,23 @@ final class WirelessSettingsBridge {
             bridge.wakeHook = builder.intercept(chain -> {
                 if (bridge.closed.get()) return chain.proceed();
                 Object arg1 = chain.getArg(1);
-                if (!(arg1 instanceof Intent intent)
-                        || !WifiSyncWire.ACTION_QUERY_CURRENT.equals(intent.getAction())) {
+                if (!(arg1 instanceof Intent intent)) {
+                    return chain.proceed();
+                }
+                String action = intent.getAction();
+                boolean isWifiQuery = WifiSyncWire.ACTION_QUERY_CURRENT.equals(action);
+                boolean isCallHfp = CallHfpWire.ACTION_CONNECT_WATCH_HFP.equals(action);
+                if (!isWifiQuery && !isCallHfp) {
                     return chain.proceed();
                 }
                 Object self = chain.getThisObject();
                 Object arg0 = chain.getArg(0);
                 if (self instanceof BroadcastReceiver receiver && arg0 instanceof Context ctx) {
-                    bridge.dispatchWakeQuery(receiver, ctx, intent);
+                    if (isWifiQuery) {
+                        bridge.dispatchWakeQuery(receiver, ctx, intent);
+                    } else {
+                        bridge.dispatchWatchHfpConnect(receiver, ctx, intent);
+                    }
                 }
                 return null;
             });
@@ -196,6 +215,155 @@ final class WirelessSettingsBridge {
 
         ProbeLog.info("WIFI_1B_QUERY_RESULT result=VERIFIED");
         sendReply(app, requestId, "OK", record);
+    }
+
+    private void dispatchWatchHfpConnect(BroadcastReceiver receiver, Context ctx, Intent intent) {
+        int sentUid = receiver.getSentFromUid();
+        String sentPkg = receiver.getSentFromPackage();
+        if (sentUid < 0 || !TargetProfile.HEALTH.packageName.equals(sentPkg)) return;
+        String requestId = intent.getStringExtra("request");
+        long wall = intent.getLongExtra("at", 0L);
+        long elapsed = intent.getLongExtra("elapsed", -1L);
+        String watchMac = CallHfpPolicy.normalizeMac(intent.getStringExtra("mac"));
+        if (!DailyAlarmWire.isRun(requestId) || watchMac.isEmpty()) return;
+
+        Context app = ctx.getApplicationContext();
+        BroadcastReceiver.PendingResult pending = receiver.goAsync();
+        try {
+            worker.execute(() -> {
+                try {
+                    if (closed.get()) return;
+                    if (!SenderVerifier.verifyReminderSender(app, TargetProfile.HEALTH, sentUid, sentPkg)) {
+                        return;
+                    }
+                    if (!DailyAlarmWire.inWindow(wall, elapsed, CallHfpWire.REQUEST_WINDOW_MS)) {
+                        return;
+                    }
+                    handleVerifiedWatchHfpConnect(app, watchMac);
+                } catch (RuntimeException | LinkageError error) {
+                    ProbeLog.failure("CALL_HFP_CONNECT_FAILED", error);
+                } finally {
+                    pending.finish();
+                }
+            });
+        } catch (RejectedExecutionException shuttingDown) {
+            pending.finish();
+        }
+    }
+
+    // Runs inside Settings/WirelessSettings (UID 1000) with BLUETOOTH_PRIVILEGED; permission checked below.
+    @android.annotation.SuppressLint("MissingPermission")
+    private void handleVerifiedWatchHfpConnect(Context app, String watchMac) {
+        if (!isCallWatchHfpAllowed(app)) {
+            ProbeLog.info("CALL_HFP_CONNECT_RESULT result=DISABLED");
+            return;
+        }
+        if (app.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+            ProbeLog.info("CALL_HFP_CONNECT_RESULT result=DENIED");
+            return;
+        }
+        BluetoothManager bm = app.getSystemService(BluetoothManager.class);
+        BluetoothAdapter adapter = bm == null ? null : bm.getAdapter();
+        if (adapter == null || !adapter.isEnabled()) {
+            ProbeLog.info("CALL_HFP_CONNECT_RESULT result=UNAVAILABLE");
+            return;
+        }
+        BluetoothDevice target = findBondedDevice(adapter, watchMac);
+        if (target == null) {
+            ProbeLog.info("CALL_HFP_CONNECT_RESULT result=WATCH_UNAVAILABLE");
+            return;
+        }
+
+        CompletableFuture<BluetoothHeadset> proxyFuture = new CompletableFuture<>();
+        BluetoothProfile.ServiceListener listener = new BluetoothProfile.ServiceListener() {
+            @Override public void onServiceConnected(int profile, BluetoothProfile proxy) {
+                if (profile == BluetoothProfile.HEADSET && proxy instanceof BluetoothHeadset headset) {
+                    if (!proxyFuture.complete(headset)) {
+                        try { adapter.closeProfileProxy(BluetoothProfile.HEADSET, headset); }
+                        catch (RuntimeException ignored) {}
+                    }
+                }
+            }
+
+            @Override public void onServiceDisconnected(int profile) {}
+        };
+        if (!adapter.getProfileProxy(app, listener, BluetoothProfile.HEADSET)) {
+            ProbeLog.info("CALL_HFP_CONNECT_RESULT result=UNAVAILABLE");
+            return;
+        }
+
+        BluetoothHeadset headset = null;
+        try {
+            headset = proxyFuture.get(3_000L, TimeUnit.MILLISECONDS);
+            if (closed.get()) return;
+            int state = headset.getConnectionState(target);
+            if (state == BluetoothProfile.STATE_CONNECTED || state == BluetoothProfile.STATE_CONNECTING) {
+                ProbeLog.info("CALL_HFP_CONNECT_RESULT result=VERIFIED");
+                return;
+            }
+            if (isHfpPolicyForbidden(headset, target)) {
+                ProbeLog.info("CALL_HFP_CONNECT_RESULT result=DISABLED");
+                return;
+            }
+            Method connect = BluetoothHeadset.class.getMethod("connect", BluetoothDevice.class);
+            Object invoked = connect.invoke(headset, target);
+            boolean ok = Boolean.TRUE.equals(invoked);
+            ProbeLog.info("CALL_HFP_CONNECT_RESULT result=" + (ok ? "APPLIED" : "REJECTED"));
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            ProbeLog.info("CALL_HFP_CONNECT_RESULT result=UNAVAILABLE");
+        } catch (Exception error) {
+            ProbeLog.failure("CALL_HFP_CONNECT_FAILED", error);
+        } finally {
+            proxyFuture.cancel(false);
+            if (headset != null) {
+                try { adapter.closeProfileProxy(BluetoothProfile.HEADSET, headset); }
+                catch (RuntimeException ignored) {}
+            }
+        }
+    }
+
+    @android.annotation.SuppressLint("MissingPermission")
+    private static BluetoothDevice findBondedDevice(BluetoothAdapter adapter, String watchMac) {
+        try {
+            Set<BluetoothDevice> bonded = adapter.getBondedDevices();
+            if (bonded == null || bonded.isEmpty()) return null;
+            for (BluetoothDevice device : bonded) {
+                if (device != null && watchMac.equalsIgnoreCase(device.getAddress())) {
+                    return device;
+                }
+            }
+        } catch (RuntimeException ignored) {}
+        return null;
+    }
+
+    /** Respects the user's explicit system Bluetooth "Call audio" off switch (CONNECTION_POLICY_FORBIDDEN == 0). */
+    private static boolean isHfpPolicyForbidden(BluetoothHeadset headset, BluetoothDevice device) {
+        try {
+            Method getPolicy = BluetoothHeadset.class.getMethod("getConnectionPolicy", BluetoothDevice.class);
+            Object policy = getPolicy.invoke(headset, device);
+            return policy instanceof Integer value && value == 0;
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            return false;
+        }
+    }
+
+    private boolean isCallWatchHfpAllowed(Context app) {
+        HostSettings attached = hostSettings;
+        if (attached != null) {
+            return attached.isCallWatchHfpEnabled();
+        }
+        if (remotePrefs != null) {
+            try {
+                if (remotePrefs.contains(io.github.watchlink.setup.WatchLinkPrefs.KEY_CALL_WATCH_HFP_ENABLED)) {
+                    return remotePrefs.getBoolean(
+                            io.github.watchlink.setup.WatchLinkPrefs.KEY_CALL_WATCH_HFP_ENABLED, false);
+                }
+            } catch (RuntimeException ignored) {}
+        }
+        SharedPreferences local = app.getSharedPreferences(
+                BuildConfig.APPLICATION_ID + ".wireless_settings_v1", Context.MODE_PRIVATE);
+        return local.getBoolean(io.github.watchlink.setup.WatchLinkPrefs.KEY_CALL_WATCH_HFP_ENABLED, false);
     }
 
     private boolean isAutoSyncAllowed(Context app) {

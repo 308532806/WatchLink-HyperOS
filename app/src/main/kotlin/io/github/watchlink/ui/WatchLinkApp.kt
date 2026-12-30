@@ -131,6 +131,7 @@ internal data class WatchLinkUiState(
     val sleepStopVideoSaving: Boolean = false,
     val myDevicesCardSaving: Boolean = false,
     val wifiAutoSaving: Boolean = false,
+    val callWatchHfpSaving: Boolean = false,
     val rawCommandDebugSaving: Boolean = false,
     val wifiSyncingCurrent: Boolean = false,
     val wifiBulk: WifiBulkUiState = WifiBulkUiState(),
@@ -403,6 +404,12 @@ internal data class WatchLinkUiState(
     val canToggleNotifyRemovalSync: Boolean
         get() = scope?.remotePrefsSupported() == true && !notifyRemovalSyncSaving
 
+    val effectiveCallWatchHfpEnabled: Boolean
+        get() = toggle(WatchLinkPrefs.KEY_CALL_WATCH_HFP_ENABLED)
+
+    val canToggleCallWatchHfp: Boolean
+        get() = scope?.remotePrefsSupported() == true && !callWatchHfpSaving
+
     val effectiveWatchFaceForceTrialEnabled: Boolean
         get() = toggle(WatchLinkPrefs.KEY_WATCHFACE_FORCE_TRIAL_ENABLED)
 
@@ -530,6 +537,7 @@ internal fun WatchLinkScreen(
     onOpenDndAccessSettings: () -> Unit,
     onOpenWriteSettingsAccess: () -> Unit,
     onWifiAutoEnable: (Boolean) -> Unit,
+    onCallWatchHfpEnable: (Boolean) -> Unit,
     onRawCommandDebugEnable: (Boolean) -> Unit,
     onDismissMessage: () -> Unit,
     onClock: () -> Unit,
@@ -675,7 +683,7 @@ internal fun WatchLinkScreen(
                                 if (!RomFlags.hyperOs) {
                                     myDevicesPage(state, onMyDevicesCardEnable, onRequestMyDevicesScope)
                                 }
-                                wifiPage(state, onWifiAutoEnable, onRequestWirelessScope, onSyncCurrentWifi,
+                                wifiPage(state, onWifiAutoEnable, onCallWatchHfpEnable, onRequestWirelessScope, onSyncCurrentWifi,
                                     onOpenWifiBulk = { onOpenPage(WatchLinkPage.WIFI_SYNC) })
                             }
                             WatchLinkPage.WIFI_SYNC -> wifiBulkSyncPage(
@@ -734,7 +742,7 @@ private fun LazyListScope.homePage(
         "场景与系统" to listOf(
             WatchLinkPage.SLEEP to "入睡免打扰、暂停媒体与停止短视频",
             WatchLinkPage.BATTERY to "手机与手表充电、低电量双向提醒",
-            WatchLinkPage.WIFI to (if (RomFlags.hyperOs) "新连 Wi-Fi 自动同步与批量导入" else "设备空间手表卡片与 Wi-Fi 同步"),
+            WatchLinkPage.WIFI to (if (RomFlags.hyperOs) "Wi-Fi 同步与通话按需拉起手表通道" else "设备空间手表卡片、Wi-Fi 与通话通道"),
             WatchLinkPage.PURIFICATION to "释放闲置进程与精简后台任务",
             WatchLinkPage.WATCH_FACE to "试用表盘自动保存与开发者本地安装",
         ),
@@ -1728,6 +1736,7 @@ private fun LazyListScope.myDevicesPage(
 private fun LazyListScope.wifiPage(
     state: WatchLinkUiState,
     onWifiAutoEnable: (Boolean) -> Unit,
+    onCallWatchHfpEnable: (Boolean) -> Unit,
     onRequestWirelessScope: () -> Unit,
     onSyncCurrentWifi: () -> Unit,
     onOpenWifiBulk: () -> Unit,
@@ -1782,6 +1791,35 @@ private fun LazyListScope.wifiPage(
     item("wifi-bulk-card") {
         Card(Modifier.fillMaxWidth()) {
             Menu("批量同步已保存 Wi-Fi", "临时使用 Root 读取并批量导入手机已保存网络", onOpenWifiBulk)
+        }
+    }
+
+    val callHfpEnabled = state.effectiveCallWatchHfpEnabled
+    val callHfpNeedsScope = callHfpEnabled && trusted && scope?.frameworkConnected() == true && !scope.wirelessGranted()
+    val callHfpSummary = when {
+        !trusted -> "未检测到$settingsLabel"
+        !state.canToggleCallWatchHfp -> "请先启用模块或打开运动健康"
+        callHfpNeedsScope -> "需授权「$settingsLabel」作用域"
+        else -> "来电/去电时自动拉起手表通话音频，便于双连耳机时在拨号界面切换手表（不抢占耳机音频）"
+    }
+    item("call-hfp-title") { SectionTitle("蓝牙通话") }
+    item("call-hfp-card") {
+        Card(Modifier.fillMaxWidth()) {
+            SwitchRow(
+                "通话时按需拉起手表 HFP",
+                callHfpSummary,
+                callHfpEnabled,
+                trusted && state.canToggleCallWatchHfp,
+                onCallWatchHfpEnable,
+            )
+            ExpandableSection(visible = callHfpNeedsScope) {
+                HorizontalDivider()
+                if (scope?.requestPending() == true) {
+                    BasicComponent(title = "等待 LSPosed 授权", summary = "请在弹窗中同意「$settingsLabel」")
+                } else {
+                    Menu("申请${settingsLabel}作用域", "通过系统设置拉起已配对手表的通话音频通道", onRequestWirelessScope)
+                }
+            }
         }
     }
 }

@@ -106,6 +106,7 @@ internal fun WatchLinkHostScreen(
         onOpenDndAccessSettings = { WatchLinkController.openDndAccessSettings(activity) },
         onOpenWriteSettingsAccess = { WatchLinkController.openWriteSettingsAccess(activity) },
         onWifiAutoEnable = WatchLinkController::setWifiAutoEnabled,
+        onCallWatchHfpEnable = WatchLinkController::setCallWatchHfpEnabled,
         onRawCommandDebugEnable = WatchLinkController::setRawCommandDebugEnabled,
         onDismissMessage = WatchLinkController::dismissMessage,
         onClock = { WatchLinkController.openClock(activity) },

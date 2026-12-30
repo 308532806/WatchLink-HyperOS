@@ -56,6 +56,7 @@ final class HealthAlarmBridge extends BroadcastReceiver {
     private HealthExternalSender sender;
     private HealthCooperativeReadiness readiness;
     private HealthWifiBridge wifiBridge;
+    private HealthCallHfpBridge callHfpBridge;
     private HealthLiveWindowBridge liveBridge;
     private HealthRawCommandBridge rawCommandBridge;
     private HealthSleepDndBridge sleepDndBridge;
@@ -156,6 +157,10 @@ final class HealthAlarmBridge extends BroadcastReceiver {
         HealthWifiBridge wifi = new HealthWifiBridge(app, ownerUid, settings, sender, readiness, sdkObserverReady);
         wifi.install(installer, symbols);
         wifiBridge = wifi;
+
+        HealthCallHfpBridge callHfp = new HealthCallHfpBridge(app, settings, worker, readiness);
+        callHfp.install();
+        callHfpBridge = callHfp;
 
         live.install(installer, symbols, readiness);
 
@@ -424,6 +429,10 @@ final class HealthAlarmBridge extends BroadcastReceiver {
         if (liveBridge != null) {
             try { liveBridge.close(); } catch (RuntimeException ignored) {}
             liveBridge = null;
+        }
+        if (callHfpBridge != null) {
+            try { callHfpBridge.close(); } catch (RuntimeException ignored) {}
+            callHfpBridge = null;
         }
         if (wifiBridge != null) {
             try { wifiBridge.close(); } catch (RuntimeException ignored) {}

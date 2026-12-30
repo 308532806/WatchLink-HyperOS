@@ -34,6 +34,7 @@ class ToggleStateTest {
         WatchLinkPrefs.KEY_SLEEP_STOP_VIDEO_ENABLED to { it.effectiveSleepStopVideoEnabled },
         WatchLinkPrefs.KEY_MYDEVICES_CARD_ENABLED to { it.effectiveMyDevicesCardEnabled },
         WatchLinkPrefs.KEY_WIFI_AUTO_SYNC_ENABLED to { it.effectiveWifiAutoEnabled },
+        WatchLinkPrefs.KEY_CALL_WATCH_HFP_ENABLED to { it.effectiveCallWatchHfpEnabled },
         WatchLinkPrefs.KEY_RAW_COMMAND_DEBUG to { it.effectiveRawCommandDebugEnabled },
     ) + HealthPurificationConfig.SWITCH_KEYS.associateWith { key ->
         { state: WatchLinkUiState -> state.purification.enabled(key) }

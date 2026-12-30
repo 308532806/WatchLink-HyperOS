@@ -20,6 +20,7 @@ final class HostSettings {
     private volatile Runnable timerChanged;
     private volatile Runnable calendarDisabledCallback;
     private volatile Consumer<Boolean> wifiAutoSyncChangedCallback;
+    private volatile Consumer<Boolean> callWatchHfpChangedCallback;
     private volatile Consumer<Boolean> liveWindowChangedCallback;
     private volatile Consumer<Boolean> gameFlashbackChangedCallback;
     private volatile Consumer<Integer> gameFlashbackLeadSecChangedCallback;
@@ -58,6 +59,10 @@ final class HostSettings {
                 if (key == null || WatchLinkPrefs.KEY_WECHAT_SILENT_TAKEOVER_ENABLED.equals(key)) {
                     Consumer<Boolean> callback = wechatSilentTakeoverChangedCallback;
                     if (callback != null) callback.accept(isWechatSilentTakeoverEnabled());
+                }
+                if (key == null || WatchLinkPrefs.KEY_CALL_WATCH_HFP_ENABLED.equals(key)) {
+                    Consumer<Boolean> callback = callWatchHfpChangedCallback;
+                    if (callback != null) callback.accept(isCallWatchHfpEnabled());
                 }
                 if (WatchLinkPrefs.KEY_ENABLED.equals(key) && !prefs.getBoolean(WatchLinkPrefs.KEY_ENABLED, false)) {
                     Runnable callback = disabledCallback;
@@ -254,6 +259,10 @@ final class HostSettings {
 
     boolean isWifiAutoSyncEnabled() {
         return readBoolean(WatchLinkPrefs.KEY_WIFI_AUTO_SYNC_ENABLED);
+    }
+
+    boolean isCallWatchHfpEnabled() {
+        return readBoolean(WatchLinkPrefs.KEY_CALL_WATCH_HFP_ENABLED);
     }
 
     boolean isLiveWindowEnabled() {
@@ -606,6 +615,10 @@ final class HostSettings {
         wifiAutoSyncChangedCallback = callback;
     }
 
+    void onCallWatchHfpChanged(Consumer<Boolean> callback) {
+        callWatchHfpChangedCallback = callback;
+    }
+
     void onLiveWindowChanged(Consumer<Boolean> callback) {
         liveWindowChangedCallback = callback;
     }
@@ -708,6 +721,7 @@ final class HostSettings {
         timerChanged = null;
         calendarDisabledCallback = null;
         wifiAutoSyncChangedCallback = null;
+        callWatchHfpChangedCallback = null;
         liveWindowChangedCallback = null;
         gameFlashbackChangedCallback = null;
         gameFlashbackLeadSecChangedCallback = null;

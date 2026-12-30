@@ -45,6 +45,7 @@ final class DiagnosticEvents {
             + "WIFI_SYNC_ONE_FAILED WIFI_SYNC_RESULT "
             + "WIFI_1B_HOOK_UNAVAILABLE WIFI_1B_CALLBACK_UNAVAILABLE "
             + "WIFI_1B_QUERY_SENT WIFI_1B_QUERY_FAILED WIFI_1B_QUERY_RESULT WIFI_1B_REPLY_FAILED "
+            + "HEALTH_CALL_HFP_READY HEALTH_CALL_HFP_DEGRADED CALL_HFP_WAKE_SENT CALL_HFP_WAKE_FAILED CALL_HFP_CONNECT_RESULT CALL_HFP_CONNECT_FAILED "
             + "WECHAT_TAKEOVER_READY WECHAT_TAKEOVER_UNSUPPORTED WECHAT_TAKEOVER_UNAVAILABLE WECHAT_TAKEOVER_EVENT_FAILED "
             + "WECHAT_PROXY_CAPTURE_FAILED WECHAT_CAPTURE_UNAVAILABLE WECHAT_PROXY_SKIPPED WECHAT_PROXY_DISPATCH WECHAT_PROXY_REPLAY_SKIPPED "
             + "WECHAT_CAPTURE_HANDOFF_FAILED WECHAT_CAPTURE_NATIVE_RESUME_FAILED "
@@ -150,7 +151,7 @@ final class DiagnosticEvents {
             + "source=CARDS source=REMOTE source=WIDGET source=AUXILIARY "
             + "type=SecurityException type=IllegalStateException type=BackgroundServiceStartNotAllowedException "
             + "type=NoSuchMethodException type=ClassNotFoundException type=UnsupportedOperationException "
-            + "type=LinkageError type=NoClassDefFoundError type=NoSuchFieldException type=IllegalAccessException type=InvocationTargetException type=IOException type=IllegalArgumentException type=RejectedExecutionException");
+            + "type=LinkageError type=NoClassDefFoundError type=NoSuchFieldException type=IllegalAccessException type=InvocationTargetException type=IOException type=IllegalArgumentException type=RejectedExecutionException type=TimeoutException");
 
     static String event(String raw) {
         if (raw == null || raw.length() > 512 || raw.indexOf('\n') >= 0 || raw.indexOf('\r') >= 0) return null;

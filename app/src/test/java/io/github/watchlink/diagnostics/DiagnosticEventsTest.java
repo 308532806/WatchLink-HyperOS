@@ -179,4 +179,21 @@ public final class DiagnosticEventsTest {
         assertEquals("HEALTH_BATTERY_WATCH_ALERT source=HEALTH battery_event=WATCH_CHARGE",
                 DiagnosticEvents.event("HEALTH_BATTERY_WATCH_ALERT source=HEALTH battery_event=WATCH_CHARGE name=private level=80"));
     }
+
+    @Test public void callWatchHfpEventsSurviveAllowlistWithoutMacOrPhoneNumber() {
+        assertEquals("HEALTH_CALL_HFP_READY source=HEALTH",
+                DiagnosticEvents.event("HEALTH_CALL_HFP_READY source=HEALTH mac=6C:1A:75:86:EA:6C"));
+        assertEquals("HEALTH_CALL_HFP_DEGRADED source=HEALTH reason=PERMISSION_DENIED",
+                DiagnosticEvents.event("HEALTH_CALL_HFP_DEGRADED source=HEALTH reason=PERMISSION_DENIED number=13800138000"));
+        assertEquals("CALL_HFP_WAKE_SENT source=HEALTH",
+                DiagnosticEvents.event("CALL_HFP_WAKE_SENT source=HEALTH mac=6C:1A:75:86:EA:6C"));
+        assertEquals("CALL_HFP_WAKE_FAILED source=HEALTH type=SecurityException",
+                DiagnosticEvents.event("CALL_HFP_WAKE_FAILED source=HEALTH type=SecurityException detail=secret"));
+        assertEquals("CALL_HFP_CONNECT_RESULT source=WIRELESS_SETTINGS result=APPLIED",
+                DiagnosticEvents.event("CALL_HFP_CONNECT_RESULT source=WIRELESS_SETTINGS result=APPLIED mac=6C:1A:75:86:EA:6C"));
+        assertEquals("CALL_HFP_CONNECT_RESULT source=WIRELESS_SETTINGS result=DENIED",
+                DiagnosticEvents.event("CALL_HFP_CONNECT_RESULT source=WIRELESS_SETTINGS result=DENIED mac=6C:1A:75:86:EA:6C"));
+        assertEquals("CALL_HFP_CONNECT_FAILED source=WIRELESS_SETTINGS type=TimeoutException",
+                DiagnosticEvents.event("CALL_HFP_CONNECT_FAILED source=WIRELESS_SETTINGS type=TimeoutException mac=6C:1A:75:86:EA:6C"));
+    }
 }

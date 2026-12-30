@@ -241,6 +241,10 @@ public final class ModuleScope {
         writeRemoteBoolean(WatchLinkPrefs.KEY_NOTIFY_REMOVAL_SYNC_ENABLED, enabled, callback);
     }
 
+    public static void writeCallWatchHfpEnabled(boolean enabled, Consumer<Boolean> callback) {
+        writeRemoteBoolean(WatchLinkPrefs.KEY_CALL_WATCH_HFP_ENABLED, enabled, callback);
+    }
+
     public static void writePurificationSwitch(String key, boolean enabled, Consumer<Boolean> callback) {
         if (!HealthPurificationConfig.SWITCH_KEYS.contains(key)) throw new IllegalArgumentException("Unknown purification switch");
         writePurificationSwitches(List.of(key), enabled, callback);
