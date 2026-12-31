@@ -151,8 +151,15 @@ final class HealthNotificationRemovalBridge implements AutoCloseable {
                     Object result = chain.proceed();
                     if (Boolean.TRUE.equals(result) && tracked != null && tracked.delete()
                             && tracked.identity() != null && Objects.equals(tracked.target(), freshTarget())) {
-                        // ocp returns true immediately after void sendDeviceData; this is not an ACK.
-                        if (requested == null) execute(() -> ProbeLog.info("HEALTH_NOTIFY_REMOVAL_NATIVE_SUBMITTED source=PHONE"));
+                        if (requested == null) {
+                            byte[] raw = null;
+                            try { raw = (byte[]) dataContent.invoke(chain.getArg(0)); }
+                            catch (ReflectiveOperationException | RuntimeException ignored) {}
+                            if (NotificationDeleteFrame.hasIdentity(raw, tracked.type())) {
+                                ledger.markDeleted(tracked.identity(), tracked.target());
+                            }
+                            execute(() -> ProbeLog.info("HEALTH_NOTIFY_REMOVAL_NATIVE_SUBMITTED source=PHONE"));
+                        }
                     }
                     return result;
                 } finally {
@@ -376,20 +383,23 @@ final class HealthNotificationRemovalBridge implements AutoCloseable {
             ProbeLog.info("HEALTH_NOTIFY_REMOVAL_SKIPPED source=PHONE reason=NO_FRESH_TARGET " + sourceApp);
             return; // Never queue remote deletion across reconnects.
         }
-        if (ledger.pending(key, postTime, current, now()).isEmpty()) {
+        long ts = now();
+        if (ledger.allDeleted(key, postTime, current, ts)) {
+            return;
+        }
+        if (ledger.pending(key, postTime, current, ts).isEmpty()) {
             ProbeLog.info("HEALTH_NOTIFY_REMOVAL_SKIPPED source=PHONE reason=NO_DELIVERY_RECORD " + sourceApp);
         }
-        // Native submission alone does not confirm deletion; perform a precise bounded fallback.
+        // Wait briefly so Huawei Health's native 2/6 delete can complete first and suppress redundant fallback sends.
         worker.schedule(() -> remove(key, postTime, current), 200, TimeUnit.MILLISECONDS);
     }
     private void remove(String key, long postTime, String expectedTarget) {
         if (!enabled()) return;
         refresh(); // Native catalog query stays on the worker, never in a hook callback.
         if (!expectedTarget.equals(freshTarget())) return;
-        boolean attempted = false;
+        boolean retryNeeded = false;
         for (Identity identity : ledger.pending(key, postTime, expectedTarget, now())) {
             if (!ledger.beginAttempt(identity, postTime, expectedTarget, now())) continue;
-            attempted = true;
             try {
                 Object sender = factory.invoke(null, app);
                 Bundle bundle = new Bundle();
@@ -414,14 +424,19 @@ final class HealthNotificationRemovalBridge implements AutoCloseable {
                 ProbeLog.info("HEALTH_NOTIFY_REMOVAL_IDENTITY source=PHONE " + sourceApp(identity.pkg()) + " result=" + match);
                 responseUntil = now() + FRESH_MS;
                 if (Boolean.TRUE.equals(send.invoke(sender, command, 2))) {
+                    ledger.markDeleted(identity, expectedTarget);
                     ProbeLog.info("HEALTH_NOTIFY_REMOVAL_SUBMITTED source=PHONE " + sourceApp(identity.pkg()));
-                } else ProbeLog.info("HEALTH_NOTIFY_REMOVAL_FAILED source=PHONE");
+                } else {
+                    retryNeeded = true;
+                    ProbeLog.info("HEALTH_NOTIFY_REMOVAL_FAILED source=PHONE");
+                }
             } catch (ReflectiveOperationException | RuntimeException err) {
+                retryNeeded = true;
                 ProbeLog.failure("HEALTH_NOTIFY_REMOVAL_FAILED", err);
             } finally { fallback.remove(); }
         }
-        if (attempted && enabled()) {
-            // Idempotent key/ID deletion, revalidated against the latest source generation and connection.
+        if (retryNeeded && enabled()) {
+            // Retry only when a fallback send failed; never spam duplicate 2/6 deletes after a successful send.
             worker.schedule(() -> remove(key, postTime, expectedTarget), 1_000, TimeUnit.MILLISECONDS);
         }
     }

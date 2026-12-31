@@ -21,6 +21,7 @@ public final class NotificationRemovalLedger {
         long touched;
         final Map<Integer, Identity> submitted = new LinkedHashMap<>();
         final Map<Integer, Integer> attempts = new LinkedHashMap<>();
+        final Map<Integer, Identity> deleted = new LinkedHashMap<>();
         State(int id, long postTime, long now) { this.id = id; this.postTime = postTime; touched = now; }
     }
     private final Map<String, State> states = new LinkedHashMap<>();
@@ -35,7 +36,7 @@ public final class NotificationRemovalLedger {
         if (next == null || target != null && !java.util.Objects.equals(target, next)) submissionRevision++;
         if (!java.util.Objects.equals(target, next)) {
             target = next;
-            for (State state : states.values()) { state.submitted.clear(); state.attempts.clear(); }
+            for (State state : states.values()) { state.submitted.clear(); state.attempts.clear(); state.deleted.clear(); }
         }
     }
     public synchronized long submissionRevision() { return submissionRevision; }
@@ -94,14 +95,45 @@ public final class NotificationRemovalLedger {
         if (previous != null && previous.postTime() > identity.postTime()) return;
         if (previous != null || state.submitted.size() < 4) {
             state.submitted.put(identity.type(), identity);
-            if (!identity.equals(previous)) state.attempts.remove(identity.type());
+            if (!identity.equals(previous)) {
+                state.attempts.remove(identity.type());
+                state.deleted.remove(identity.type());
+            }
         }
     }
+    /** Records that a valid 2/6 delete frame was already submitted for this exact watch delivery. */
+    public synchronized boolean markDeleted(Identity identity, String device) {
+        if (identity == null || device == null || !device.equals(target)) return false;
+        State state = states.get(identity.key());
+        if (state == null || !identity.equals(state.submitted.get(identity.type()))) return false;
+        state.deleted.put(identity.type(), identity);
+        return true;
+    }
+
+    /** Returns true when every witnessed watch delivery for this key was already deleted on this route. */
+    public synchronized boolean allDeleted(String key, long postTime, String device, long now) {
+        if (device == null || !device.equals(target)) return false;
+        State state = states.get(key);
+        if (state == null || state.submitted.isEmpty() || state.postTime != postTime || now - state.touched >= TTL) {
+            return false;
+        }
+        for (var entry : state.submitted.entrySet()) {
+            if (!entry.getValue().equals(state.deleted.get(entry.getKey()))) return false;
+        }
+        return true;
+    }
+
     public synchronized List<Identity> pending(String key, long postTime, String device, long now) {
         if (device == null || !device.equals(target)) return List.of();
         State state = states.get(key);
         if (state == null || !state.removed || state.postTime != postTime || now - state.touched >= TTL) return List.of();
-        return new ArrayList<>(state.submitted.values());
+        List<Identity> result = new ArrayList<>();
+        for (var entry : state.submitted.entrySet()) {
+            if (!entry.getValue().equals(state.deleted.get(entry.getKey()))) {
+                result.add(entry.getValue());
+            }
+        }
+        return result;
     }
     public synchronized Identity nativeIdentity(String key, String pkg, int id, int type, String device) {
         if (device == null || !device.equals(target)) return null;
@@ -126,7 +158,9 @@ public final class NotificationRemovalLedger {
         for (var entry : states.entrySet()) {
             State state = entry.getValue();
             if (!state.removed || now - state.touched >= TTL) continue;
-            for (int type : state.submitted.keySet()) {
+            for (var sub : state.submitted.entrySet()) {
+                int type = sub.getKey();
+                if (sub.getValue().equals(state.deleted.get(type))) continue;
                 if (state.attempts.getOrDefault(type, 0) < 2) {
                     result.put(entry.getKey(), state.postTime);
                     break;

@@ -251,4 +251,28 @@ public class NotificationRemovalLedgerTest {
         assertTrue(queue.removeMatching("A", post -> post == 101));
         assertEquals(0, queue.size(2));
     }
+
+    @Test public void nativeOrSuccessfulDeleteSuppressesRedundantFallbackAndResetsOnNewDelivery() {
+        var ledger = connected();
+        var first = id("A", 100, 127);
+        ledger.submitted(first, "watch:1", 1);
+        assertTrue(ledger.markDeleted(first, "watch:1"));
+        assertFalse(ledger.markDeleted(first, "other:1"));
+        ledger.source("A", 1, 100, true, 2);
+        assertTrue(ledger.allDeleted("A", 100, "watch:1", 3));
+        assertTrue(ledger.pending("A", 100, "watch:1", 3).isEmpty());
+        assertFalse(ledger.canDelete(first, 100, "watch:1", 3));
+        assertFalse(ledger.beginAttempt(first, 100, "watch:1", 3));
+        assertTrue(ledger.pendingRemovals("watch:1", 3).isEmpty());
+        var second = id("A", 200, 127);
+        ledger.source("A", 1, 200, false, 4);
+        ledger.submitted(second, "watch:1", 5);
+        ledger.source("A", 1, 200, true, 6);
+        assertFalse(ledger.allDeleted("A", 200, "watch:1", 7));
+        assertEquals(java.util.List.of(second), ledger.pending("A", 200, "watch:1", 7));
+        assertTrue(ledger.beginAttempt(second, 200, "watch:1", 7));
+        assertTrue(ledger.markDeleted(second, "watch:1"));
+        assertFalse(ledger.beginAttempt(second, 200, "watch:1", 8));
+        assertTrue(ledger.pendingRemovals("watch:1", 8).isEmpty());
+    }
 }
